@@ -229,6 +229,19 @@ async function viewProtocol(id) {
       if (sample.manufacturer) {
         extendedSampleHtml += `<div class="info-item"><span class="info-label">Производитель</span><span class="info-value">${escapeHtml(sample.manufacturer)}</span></div>`;
       }
+
+      if (sample.mix_type) {
+        extendedSampleHtml += `<div class="info-item"><span class="info-label">Тип смеси</span><span class="info-value">${escapeHtml(sample.mix_type)}</span></div>`;
+      }
+      if (sample.recipe_number) {
+        extendedSampleHtml += `<div class="info-item"><span class="info-label">Рецепт №</span><span class="info-value">${escapeHtml(sample.recipe_number)}</span></div>`;
+      }
+      if (sample.object_name) {
+        extendedSampleHtml += `<div class="info-item" style="grid-column: 1 / -1;"><span class="info-label">Объект</span><span class="info-value">${escapeHtml(sample.object_name)}</span></div>`;
+      }
+      if (sample.standard_code) {
+        extendedSampleHtml += `<div class="info-item"><span class="info-label">Стандарт</span><span class="info-value">${escapeHtml(sample.standard_code)}</span></div>`;
+      }
       
       infoDiv.innerHTML = `
         <div class="info-item"><span class="info-label">№ Протокола</span><span class="info-value">${full.protocol?.protocol_number || '—'}</span></div>
@@ -304,6 +317,48 @@ async function viewProtocol(id) {
             }
           };
         });
+      }
+    }
+
+        // 🔹 Зерновой состав
+    const sieveContainer = document.getElementById('viewSieve');
+    if (sieveContainer) {
+      const sieve = full.sieve_analyses || [];
+      if (sieve.length === 0) {
+        sieveContainer.innerHTML = '';
+      } else {
+        let h = '<h4 class="mb-3">📊 Зерновой состав</h4><div class="table-wrap"><table><thead><tr><th>Сито, мм</th><th>Проход, %</th><th>Остаток, %</th></tr></thead><tbody>';
+        sieve.forEach(sa => {
+          h += `<tr>
+            <td>${sa.sieve_size_mm}</td>
+            <td>${sa.passing_pct}</td>
+            <td>${sa.retained_pct != null ? sa.retained_pct : '—'}</td>
+          </tr>`;
+        });
+        h += '</tbody></table></div>';
+        sieveContainer.innerHTML = h;
+      }
+    }
+
+    // 🔹 Состав смеси
+    const mixContainer = document.getElementById('viewMix');
+    if (mixContainer) {
+      const mix = full.mix_components || [];
+      if (mix.length === 0) {
+        mixContainer.innerHTML = '';
+      } else {
+        let h = '<h4 class="mb-3">🧱 Состав смеси</h4><div class="table-wrap"><table><thead><tr><th>Наименование</th><th>%, сверх 100</th><th>%, в 100</th><th>Дозировка / 1000 кг</th><th>Аддитив</th></tr></thead><tbody>';
+        mix.forEach(mc => {
+          h += `<tr>
+            <td>${escapeHtml(mc.material_name || '')}</td>
+            <td>${mc.content_pct != null ? mc.content_pct : '—'}</td>
+            <td>${mc.content_pct_100 != null ? mc.content_pct_100 : '—'}</td>
+            <td>${mc.dosage_per_1000g != null ? mc.dosage_per_1000g : '—'}</td>
+            <td>${mc.is_additive ? `✅ ${escapeHtml(mc.additive_type || '')} ${escapeHtml(mc.additive_name || '')}${mc.additive_pct_in_binder != null ? ' ('+mc.additive_pct_in_binder+'%)' : ''}` : '—'}</td>
+          </tr>`;
+        });
+        h += '</tbody></table></div>';
+        mixContainer.innerHTML = h;
       }
     }
     
@@ -514,6 +569,8 @@ function closeViewModal() {
   document.getElementById('viewNotes').innerHTML = '';
   document.getElementById('viewInfo').innerHTML = '';
   document.getElementById('viewResults').innerHTML = '';
+  const s = document.getElementById('viewSieve'); if (s) s.innerHTML = '';   // NEW
+  const m = document.getElementById('viewMix');   if (m) m.innerHTML = '';   // NEW
 }
 
 // === GLOBAL EXPORTS (ОБЯЗАТЕЛЬНО для type="module") ===

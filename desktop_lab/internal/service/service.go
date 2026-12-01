@@ -69,10 +69,11 @@ type ExperimentGroupRepo interface {
 
 // SampleRepo управляет пробами
 type SampleRepo interface {
-	Create(ctx context.Context, s models.Sample) error
+	Create(ctx context.Context, full models.SampleFull) error
 	GetByID(ctx context.Context, id string) (models.Sample, error)
+	GetFull(ctx context.Context, id string) (models.SampleFull, error)
 	GetByGroupID(ctx context.Context, groupID string) ([]models.Sample, error)
-	Update(ctx context.Context, s models.Sample) error
+	Update(ctx context.Context, s models.SampleFull) error
 	Delete(ctx context.Context, id string) error
 }
 

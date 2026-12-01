@@ -18,10 +18,12 @@ type Protocol struct {
 
 // ProtocolFull — агрегированный ответ (не маппится напрямую в БД)
 type ProtocolFull struct {
-	Protocol Protocol             `json:"protocol" db:"-"`
-	Sample   Sample               `json:"sample" db:"-"`
-	Material Material             `json:"material" db:"-"`
-	Results  []TestResultResponse `json:"results" db:"-"`
+	Protocol      Protocol             `json:"protocol" db:"-"`
+	Sample        Sample               `json:"sample" db:"-"`
+	SieveAnalyses []SieveAnalysis      `json:"sieve_analyses" db:"-"`
+	MixComponents []MixComponent       `json:"mix_components" db:"-"`
+	Material      Material             `json:"material" db:"-"`
+	Results       []TestResultResponse `json:"results" db:"-"`
 }
 
 // GetProtocolByIDRequest — агрегированный ответ

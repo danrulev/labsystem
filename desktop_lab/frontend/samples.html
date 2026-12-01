@@ -198,7 +198,6 @@
           <li class="nav-item"><a href="/protocols.html" class="nav-link">📋 Протоколы</a></li>
           <li class="nav-item" data-requires-role="technician,engineer,admin"><a href="/groups.html" class="nav-link">🗂️ Группы</a></li>
           <li class="nav-item" data-requires-role="technician,engineer,admin"><a href="/samples.html" class="nav-link active">🧫 Образцы</a></li>
-          <li class="nav-item" data-requires-role="engineer,admin"><a href="/organizations.html" class="nav-link">🏢 Организации</a></li>
           <li class="nav-item" style="margin-top: auto; border-top: 1px solid var(--sidebar-border); padding-top: 10px;">
             <a href="/settings.html" class="nav-link">⚙️ Настройки</a>
           </li>
@@ -305,6 +304,57 @@
         <h4 style="font-size: 14px; font-weight: 600; margin: 20px 0 12px; color: var(--text-muted);">📐 Параметры образца</h4>
         
         <div class="form-row-4">
+                  <!-- 🔹 Смесь / рецепт / объект / стандарт -->
+        <h4 style="font-size: 14px; font-weight: 600; margin: 20px 0 12px; color: var(--text-muted);">🏗️ Смесь и рецепт</h4>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>Тип смеси</label>
+            <input type="text" id="mixType" placeholder="А16 Вл">
+          </div>
+          <div class="form-group">
+            <label>Номер рецепта</label>
+            <input type="text" id="recipeNumber" placeholder="27">
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-top: 16px;">
+          <label>Объект / участок</label>
+          <input type="text" id="objectName" placeholder="Ремонт а/д по ул. Калинина...">
+        </div>
+
+        <div class="form-group" style="margin-top: 16px;">
+          <label>Стандарт (код)</label>
+          <input type="text" id="standardCode" placeholder="ГОСТ Р 58406.2-2020">
+        </div>
+
+        <!-- 🔹 Зерновой состав -->
+        <div style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px;">
+          <div class="flex justify-between items-center" style="margin-bottom: 8px;">
+            <h4 style="font-size: 14px; font-weight: 600; color: var(--text-muted); margin: 0;">📊 Зерновой состав</h4>
+            <button type="button" class="btn btn-secondary btn-small" onclick="addSieveRow()">+ Сито</button>
+          </div>
+          <div class="table-wrap">
+            <table id="sieveTable">
+              <thead><tr><th>Сито, мм</th><th>Проход, %</th><th>Остаток, %</th><th></th></tr></thead>
+              <tbody id="sieveTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 🔹 Состав смеси -->
+        <div style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px;">
+          <div class="flex justify-between items-center" style="margin-bottom: 8px;">
+            <h4 style="font-size: 14px; font-weight: 600; color: var(--text-muted); margin: 0;">🧱 Состав смеси</h4>
+            <button type="button" class="btn btn-secondary btn-small" onclick="addMixRow()">+ Компонент</button>
+          </div>
+          <div class="table-wrap">
+            <table id="mixTable">
+              <thead><tr><th>Наименование</th><th>%, сверх 100</th><th>%, в 100</th><th>Дозировка / 1000 кг</th><th>Аддитив</th><th>Тип</th><th>Название</th><th>% в битуме</th><th></th></tr></thead>
+              <tbody id="mixTbody"></tbody>
+            </table>
+          </div>
+        </div>
           <div class="form-group">
             <label>Длина (мм)</label>
             <input type="number" step="0.01" id="lengthMM" placeholder="0.00">

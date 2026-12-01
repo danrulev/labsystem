@@ -6,6 +6,8 @@ import { initNavigation } from './navigation.js';
 let standards = [], methods = [];
 let currentMethod = null;
 let standardDimensions = []; // 🔥 Новое: храним измерения стандарта
+let sieveRowCounter = 0;
+let mixRowCounter = 0;
 
 // === INIT ===
 document.addEventListener('DOMContentLoaded', async () => {
@@ -548,32 +550,47 @@ async function saveProtocol() {
       note: resultNote
   });
 
+    const samplePayload = {
+    sample_number: document.getElementById('sampleNumber').value,
+    material_id: document.getElementById('materialSelect').value,
+    collection_place: document.getElementById('samplePlace').value,
+    collection_date: collectionDate,
+    context_params: contextParams,
+    note: sampleNote,
+
+    // 🔹 Новые поля: смесь/рецепт/объект/стандарт
+    mix_type: document.getElementById('mixType')?.value.trim() || '',
+    recipe_number: document.getElementById('recipeNumber')?.value.trim() || '',
+    object_name: document.getElementById('objectName')?.value.trim() || '',
+    standard_code: document.getElementById('standardCode')?.value.trim() || '',
+
+    // Расширенные поля образца
+    length_mm: lengthMM,
+    width_mm: widthMM,
+    height_mm: heightMM,
+    weight_grams: weightGrams,
+    shape: shape,
+    color: color,
+    batch_number: batchNumber,
+    manufacturer: manufacturer,
+    photo_url: photoURL,
+
+    // 🔹 Коллекции
+    sieve_analyses: collectSieveAnalyses(),
+    mix_components: collectMixComponents()
+  };
+
   const payload = {
     group_id: document.getElementById('groupSelect').value || null,
-    sample: {
-      sample_number: document.getElementById('sampleNumber').value,
-      material_id: document.getElementById('materialSelect').value,
-      collection_place: document.getElementById('samplePlace').value,
-      collection_date: collectionDate,
-      context_params: contextParams, // 🔥 Передаем собранные параметры контекста
-      note: sampleNote,
-      // Расширенные поля образца
-      length_mm: lengthMM,
-      width_mm: widthMM,
-      height_mm: heightMM,
-      weight_grams: weightGrams,
-      shape: shape,
-      color: color,
-      batch_number: batchNumber,
-      manufacturer: manufacturer,
-      photo_url: photoURL
-    },
+    sample: samplePayload,
     lab_name: document.getElementById('labName').value,
     operator_name: document.getElementById('operator').value,
     responsible_person_id: document.getElementById('responsibleSelect')?.value || null,
     note: protocolNote,
     results: results
   };
+
+  
 
   try {
     const btn = document.getElementById('saveBtn');
@@ -588,6 +605,92 @@ async function saveProtocol() {
     const btn = document.getElementById('saveBtn');
     setLoading(btn, false);
   }
+}
+
+// === ЗЕРНОВОЙ СОСТАВ ===
+window.addSieveRow = function() {
+  const tbody = document.getElementById('sieveTbody');
+  if (!tbody) return;
+  const i = sieveRowCounter++;
+  const tr = document.createElement('tr');
+  tr.dataset.row = i;
+  tr.innerHTML = `
+    <td><input type="number" step="0.01" class="sieve-size" placeholder="22.4"></td>
+    <td><input type="number" step="0.01" class="sieve-passing" placeholder="100"></td>
+    <td><input type="number" step="0.01" class="sieve-retained" placeholder=""></td>
+    <td><button type="button" class="btn btn-small btn-danger" onclick="this.closest('tr').remove()">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+};
+
+// === СОСТАВ СМЕСИ ===
+window.addMixRow = function() {
+  const tbody = document.getElementById('mixTbody');
+  if (!tbody) return;
+  const i = mixRowCounter++;
+  const tr = document.createElement('tr');
+  tr.dataset.row = i;
+  tr.innerHTML = `
+    <td><input type="text" class="mix-name" placeholder="Щебень фр. 8-16"></td>
+    <td><input type="number" step="0.01" class="mix-content" placeholder="37.0"></td>
+    <td><input type="number" step="0.01" class="mix-content100" placeholder="34.98"></td>
+    <td><input type="number" step="0.01" class="mix-dosage" placeholder="350"></td>
+    <td><input type="checkbox" class="mix-is-additive"></td>
+    <td><input type="text" class="mix-additive-type" placeholder="ПАВ"></td>
+    <td><input type="text" class="mix-additive-name" placeholder="ДАД-1С"></td>
+    <td><input type="number" step="0.01" class="mix-additive-pct" placeholder="0.8"></td>
+    <td><button type="button" class="btn btn-small btn-danger" onclick="this.closest('tr').remove()">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+};
+
+// === СБОР ЗЕРНОВОГО СОСТАВА ===
+function collectSieveAnalyses() {
+  const tbody = document.getElementById('sieveTbody');
+  if (!tbody) return [];
+  const rows = [];
+  tbody.querySelectorAll('tr').forEach((tr, idx) => {
+    const size = parseFloat(tr.querySelector('.sieve-size')?.value);
+    const passing = parseFloat(tr.querySelector('.sieve-passing')?.value);
+    const retainedRaw = tr.querySelector('.sieve-retained')?.value;
+    if (isNaN(size) || isNaN(passing)) return;
+    rows.push({
+      sieve_size_mm: size,
+      passing_pct: passing,
+      retained_pct: retainedRaw !== '' ? parseFloat(retainedRaw) : null,
+      sort_order: idx
+    });
+  });
+  return rows;
+}
+
+// === СБОР СОСТАВА СМЕСИ ===
+function collectMixComponents() {
+  const tbody = document.getElementById('mixTbody');
+  if (!tbody) return [];
+  const rows = [];
+  tbody.querySelectorAll('tr').forEach((tr, idx) => {
+    const name = tr.querySelector('.mix-name')?.value.trim();
+    if (!name) return;
+    const num = sel => {
+      const v = tr.querySelector(sel)?.value;
+      return v !== '' && v != null ? parseFloat(v) : null;
+    };
+    const isAdditive = tr.querySelector('.mix-is-additive')?.checked || false;
+    rows.push({
+      material_id: null,
+      material_name: name,
+      content_pct: num('.mix-content'),
+      content_pct_100: num('.mix-content100'),
+      dosage_per_1000g: num('.mix-dosage'),
+      is_additive: isAdditive,
+      additive_type: tr.querySelector('.mix-additive-type')?.value.trim() || '',
+      additive_name: tr.querySelector('.mix-additive-name')?.value.trim() || '',
+      additive_pct_in_binder: num('.mix-additive-pct'),
+      sort_order: idx
+    });
+  });
+  return rows;
 }
 
 window.resetMethodForm = resetMethodForm;

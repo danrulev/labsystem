@@ -210,12 +210,10 @@ export const api = {
   // === ОБРАЗЦЫ (SAMPLES) ===
   createSample: (data) => apiRequest('/sample', { method: 'POST', body: JSON.stringify(data) }),
   getSampleById: (id) => apiRequest(`/sample/${id}`),
+  getSampleFull: (id) => apiRequest(`/sample/${id}/full`),   // ← NEW
   updateSample: (id, data) => apiRequest(`/sample/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteSample: (id) => apiRequest(`/sample/${id}`, { method: 'DELETE' }),
   getSamplesByGroup: (groupID) => apiRequest(`/sample/group/${groupID}`),
-  
-  // === СОТРУДНИКИ (EMPLOYEES) ===
-  getEmployees: () => apiRequest('/employees').then(res => res.employees || [])
 };
 
 export function downloadBlob(blob, filename) {

@@ -56,6 +56,8 @@ func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req mode
 		zap.String("group_id", req.GroupID),
 		zap.String("material_id", req.Sample.MaterialID),
 		zap.String("lab_name", req.LabName),
+		zap.Int("sieve_count", len(req.Sample.SieveAnalyses)),
+		zap.Int("mix_count", len(req.Sample.MixComponents)),
 	)
 	log.Info("starting protocol creation workflow with transaction")
 	start := time.Now()
@@ -92,6 +94,11 @@ func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req mode
 			ContextParams:   req.Sample.ContextParams,
 			Note:            req.Sample.Note,
 
+			MixType:      req.Sample.MixType,
+			RecipeNumber: req.Sample.RecipeNumber,
+			ObjectName:   req.Sample.ObjectName,
+			StandardCode: req.Sample.StandardCode,
+
 			// Расширенные поля образца
 			PhotoURL:     req.Sample.PhotoURL,
 			LengthMM:     req.Sample.LengthMM,
@@ -125,6 +132,7 @@ func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req mode
 			ContentPct100:       c.ContentPct100,
 			DosagePer1000g:      c.DosagePer1000g,
 			IsAdditive:          c.IsAdditive,
+			AdditiveType:        c.AdditiveType,
 			AdditiveName:        c.AdditiveName,
 			AdditivePctInBinder: c.AdditivePctInBinder,
 			SortOrder:           c.SortOrder,
@@ -170,7 +178,7 @@ func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req mode
 func (s *ProtocolService) createProtocolWithCache(
 	ctx context.Context,
 	protocol models.Protocol,
-	sample models.Sample,
+	sample models.SampleFull,
 	results []models.CreateResultDTO,
 	methodsCache map[string]models.TestMethodFull,
 ) (models.Protocol, error) {
@@ -248,7 +256,7 @@ func (s *ProtocolService) createProtocolWithCache(
 		}
 
 		// --- ВАЛИДАЦИЯ ---
-		applicableLimit := s.findMatchingLimit(fullMethod.Limits, fullMethod.LimitConditions, sample.ContextParams)
+		applicableLimit := s.findMatchingLimit(fullMethod.Limits, fullMethod.LimitConditions, sample.Sample.ContextParams)
 		isCompliant := true
 		var deviationMsg string
 		var appliedLimitID *string
@@ -307,7 +315,7 @@ func (s *ProtocolService) createProtocolWithCache(
 func (s *ProtocolService) createProtocolLegacy(
 	ctx context.Context,
 	protocol models.Protocol,
-	sample models.Sample,
+	sample models.SampleFull,
 	results []models.CreateResultDTO,
 ) (models.Protocol, error) {
 	log := loggerWith(ctx, s.log,
@@ -367,7 +375,7 @@ func (s *ProtocolService) createProtocolLegacy(
 		}
 
 		// Валидация через БД
-		limit, err := s.standardRepo.GetApplicableLimit(ctx, method.ID, sample.ContextParams)
+		limit, err := s.standardRepo.GetApplicableLimit(ctx, method.ID, sample.Sample.ContextParams)
 		if err != nil {
 			methodLog.Warn("error finding limit", zap.Error(err))
 		}
@@ -728,26 +736,29 @@ func (s *ProtocolService) processResults(ctx context.Context, inputResults []mod
 }
 
 // saveProtocol - сохранение протокола с транзакцией
+// saveProtocol - сохранение протокола с транзакцией
 func (s *ProtocolService) saveProtocol(
 	ctx context.Context,
 	protocol models.Protocol,
-	sample models.Sample,
+	sample models.SampleFull,
 	results []models.TestResult,
 ) (models.Protocol, error) {
 	log := loggerWith(ctx, s.log,
 		zap.String("service_name", "saveProtocol"),
 		zap.String("protocol_id", protocol.ID),
-		zap.String("sample_id", sample.ID),
+		zap.String("sample_id", sample.Sample.ID),
 		zap.Int("results_count", len(results)),
+		zap.Int("sieve_count", len(sample.SieveAnalyses)),
+		zap.Int("mix_count", len(sample.MixComponents)),
 	)
 	log.Debug("serializing and saving protocol")
 
-	rawJSON, err := sample.ToJSON()
+	rawJSON, err := sample.Sample.ToJSON()
 	if err != nil {
 		log.Error("failed to marshal sample context", zap.Error(err))
 		return models.Protocol{}, fmt.Errorf("failed to marshal context: %w", err)
 	}
-	sample.RawContext = rawJSON
+	sample.Sample.RawContext = rawJSON
 
 	for i := range results {
 		rawInputs, err := results[i].InputsToJSON()
@@ -758,12 +769,12 @@ func (s *ProtocolService) saveProtocol(
 		results[i].RawInputData = rawInputs
 	}
 
-	if err := s.protocolRepo.CreateFull(ctx, protocol, results); err != nil {
-		log.Error("failed to create protocol in transaction", zap.Error(err))
+	if err := s.protocolRepo.CreateWithSample(ctx, sample, protocol, results); err != nil {
+		log.Error("failed to create protocol with sample in transaction", zap.Error(err))
 		return models.Protocol{}, fmt.Errorf("ошибка сохранения протокола: %w", err)
 	}
 
-	log.Info("protocol and results saved successfully",
+	log.Info("protocol, sample and children saved successfully",
 		zap.String("protocol_number", protocol.ProtocolNumber),
 		zap.String("status", protocol.Status))
 

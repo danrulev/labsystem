@@ -21,73 +21,95 @@ func NewSampleRepo(db *sqlx.DB, log *zap.Logger) *SampleRepo {
 	return &SampleRepo{db: db, log: log}
 }
 
-// sampleColumns — единый список колонок для SELECT, чтобы не рассинхронизировать порядок.
+// sampleColumns — единый список колонок для SELECT.
 const sampleColumns = `id, group_id, material_id, sample_number, collection_place, collection_date,
 	context_params, note, photo_url, length_mm, width_mm, height_mm, shape,
 	weight_grams, color, batch_number, manufacturer,
 	mix_type, recipe_number, object_name, standard_code,
 	created_at, updated_at`
 
-func (r *SampleRepo) Create(ctx context.Context, s models.Sample) error {
-	log := logQuery(ctx, r.log, "INSERT", "samples",
-		zap.String("sample_id", s.ID),
-		zap.String("sample_number", s.SampleNumber),
-		zap.String("group_id", s.GroupID),
-		zap.String("material_id", s.MaterialID),
-		zap.String("collection_place", s.CollectionPlace),
-		zap.String("mix_type", s.MixType),
-		zap.String("recipe_number", s.RecipeNumber),
-		zap.Int("context_params_count", len(s.ContextParams)),
+// CreateWithChildren — атомарно создаёт пробу + ситовой анализ + состав смеси.
+func (r *SampleRepo) Create(ctx context.Context, full models.SampleFull) error {
+	log := logQuery(ctx, r.log, "INSERT (TX)", "samples + sieve_analyses + mix_components",
+		zap.String("sample_id", full.Sample.ID),
+		zap.Int("sieve_count", len(full.SieveAnalyses)),
+		zap.Int("mix_count", len(full.MixComponents)),
 	)
-	log.Debug("creating new sample")
+	log.Debug("creating sample with children")
 
-	jsonData, err := s.ToJSON()
+	jsonData, err := full.Sample.ToJSON()
 	if err != nil {
-		log.Error("failed to marshal context params", zap.Error(err))
 		return fmt.Errorf("failed to marshal context params: %w", err)
 	}
 
-	collDateStr := s.CollectionDate.Format(timeLayout)
 	nowUTC := time.Now().UTC()
 	nowStr := nowUTC.Format(timeLayout)
+	collDateStr := full.Sample.CollectionDate.Format(timeLayout)
 
-	_, err = r.db.ExecContext(ctx,
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			if rbErr := tx.Rollback(); rbErr != nil {
+				log.Error("transaction rollback failed", zap.Error(rbErr))
+			}
+		}
+	}()
+
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO samples (id, group_id, material_id, sample_number, collection_place, collection_date,
 		                      context_params, note, photo_url, length_mm, width_mm, height_mm, shape,
 		                      weight_grams, color, batch_number, manufacturer,
 		                      mix_type, recipe_number, object_name, standard_code,
 		                      created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.ID, s.GroupID, s.MaterialID, s.SampleNumber, s.CollectionPlace, collDateStr,
-		jsonData, s.Note,
-		nullString(s.PhotoURL),
-		nullFloat64(s.LengthMM),
-		nullFloat64(s.WidthMM),
-		nullFloat64(s.HeightMM),
-		nullString(s.Shape),
-		nullFloat64(s.WeightGrams),
-		nullString(s.Color),
-		nullString(s.BatchNumber),
-		nullString(s.Manufacturer),
-		nullString(s.MixType),
-		nullString(s.RecipeNumber),
-		nullString(s.ObjectName),
-		nullString(s.StandardCode),
+		full.Sample.ID, full.Sample.GroupID, full.Sample.MaterialID, full.Sample.SampleNumber,
+		full.Sample.CollectionPlace, collDateStr, jsonData, full.Sample.Note,
+		nullString(full.Sample.PhotoURL),
+		nullFloat64(full.Sample.LengthMM),
+		nullFloat64(full.Sample.WidthMM),
+		nullFloat64(full.Sample.HeightMM),
+		nullString(full.Sample.Shape),
+		nullFloat64(full.Sample.WeightGrams),
+		nullString(full.Sample.Color),
+		nullString(full.Sample.BatchNumber),
+		nullString(full.Sample.Manufacturer),
+		nullString(full.Sample.MixType),
+		nullString(full.Sample.RecipeNumber),
+		nullString(full.Sample.ObjectName),
+		nullString(full.Sample.StandardCode),
 		nowStr,
 		nowStr,
 	)
 	if err != nil {
-		return fmt.Errorf("failed to create sample: %w", err)
+		return fmt.Errorf("failed to insert sample: %w", err)
 	}
 
-	r.log.Info("Sample created", zap.String("id", s.ID), zap.String("sample_number", s.SampleNumber))
+	if err = r.replaceSieveAnalyses(ctx, full.Sample.ID, full.SieveAnalyses, tx); err != nil {
+		return fmt.Errorf("failed to insert sieve analyses: %w", err)
+	}
+	if err = r.replaceMixComponents(ctx, full.Sample.ID, full.MixComponents, tx); err != nil {
+		return fmt.Errorf("failed to insert mix components: %w", err)
+	}
+
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	log.Info("sample with children created successfully")
 	return nil
 }
 
+// ============================================================================
+// READ
+// ============================================================================
+
 func (r *SampleRepo) GetByID(ctx context.Context, id string) (models.Sample, error) {
-	log := logQuery(ctx, r.log, "SELECT", "samples",
-		zap.String("sample_id", id))
+	log := logQuery(ctx, r.log, "SELECT", "samples", zap.String("sample_id", id))
 	log.Debug("fetching sample by ID")
+
 	s := models.Sample{}
 	var collDateStr, rawJSON, createdAt, updatedAt string
 	var photoURL, shape, color, batchNum, manufacturer sql.NullString
@@ -95,8 +117,7 @@ func (r *SampleRepo) GetByID(ctx context.Context, id string) (models.Sample, err
 	var mixType, recipeNumber, objectName, standardCode sql.NullString
 
 	err := r.db.QueryRowContext(ctx,
-		`SELECT `+sampleColumns+` FROM samples WHERE id = ?`,
-		id,
+		`SELECT `+sampleColumns+` FROM samples WHERE id = ?`, id,
 	).Scan(&s.ID, &s.GroupID, &s.MaterialID, &s.SampleNumber, &s.CollectionPlace, &collDateStr,
 		&rawJSON, &s.Note, &photoURL, &lengthMM, &widthMM, &heightMM, &shape,
 		&weightGrams, &color, &batchNum, &manufacturer,
@@ -104,29 +125,18 @@ func (r *SampleRepo) GetByID(ctx context.Context, id string) (models.Sample, err
 		&createdAt, &updatedAt)
 
 	if err == sql.ErrNoRows {
-		log.Debug("sample not found")
 		return models.Sample{}, nil
 	}
 	if err != nil {
 		return models.Sample{}, err
 	}
 
-	s.CreatedAt, err = parseTime(createdAt)
-	if err != nil {
-		r.log.Warn("failed parse created at date", zap.Error(err), zap.String("val", createdAt))
-		s.CreatedAt = time.Now()
-	}
-
+	s.CreatedAt, _ = parseTime(createdAt)
 	if updatedAt != "" {
-		s.UpdatedAt, err = parseTime(updatedAt)
-		if err != nil {
-			r.log.Warn("failed parse updated at date", zap.Error(err), zap.String("val", updatedAt))
-		}
+		s.UpdatedAt, _ = parseTime(updatedAt)
 	}
-
 	s.CollectionDate, err = parseTime(collDateStr)
 	if err != nil {
-		r.log.Warn("failed parse collection date", zap.Error(err), zap.String("val", collDateStr))
 		s.CollectionDate = time.Now()
 	}
 
@@ -171,25 +181,17 @@ func (r *SampleRepo) GetByID(ctx context.Context, id string) (models.Sample, err
 	}
 
 	if err := s.FromJSON(rawJSON); err != nil {
-		r.log.Warn("Failed to unmarshal sample context", zap.Error(err), zap.String("id", id))
 		s.ContextParams = make(map[string]string)
 	}
-	log.Debug("sample retrieved successfully",
-		zap.String("sample_number", s.SampleNumber),
-		zap.String("material_id", s.MaterialID),
-		zap.Int("context_params_count", len(s.ContextParams)))
 	return s, nil
 }
 
 func (r *SampleRepo) GetByGroupID(ctx context.Context, groupID string) ([]models.Sample, error) {
-	log := logQuery(ctx, r.log, "SELECT", "samples",
-		zap.String("group_id", groupID))
+	log := logQuery(ctx, r.log, "SELECT", "samples", zap.String("group_id", groupID))
 	log.Debug("fetching samples for group")
 
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT `+sampleColumns+` FROM samples WHERE group_id = ?`,
-		groupID,
-	)
+		`SELECT `+sampleColumns+` FROM samples WHERE group_id = ?`, groupID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get samples by group id: %w", err)
 	}
@@ -197,41 +199,28 @@ func (r *SampleRepo) GetByGroupID(ctx context.Context, groupID string) ([]models
 
 	var samples []models.Sample
 	for rows.Next() {
-		s := models.Sample{
-			ContextParams: make(map[string]string),
-		}
+		s := models.Sample{ContextParams: make(map[string]string)}
 		var collDateStr, rawJSON, createdAt, updatedAt string
 		var photoURL, shape, color, batchNum, manufacturer sql.NullString
 		var lengthMM, widthMM, heightMM, weightGrams sql.NullFloat64
 		var mixType, recipeNumber, objectName, standardCode sql.NullString
 
-		err := rows.Scan(
+		if err := rows.Scan(
 			&s.ID, &s.GroupID, &s.MaterialID, &s.SampleNumber, &s.CollectionPlace, &collDateStr,
 			&rawJSON, &s.Note, &photoURL, &lengthMM, &widthMM, &heightMM, &shape,
 			&weightGrams, &color, &batchNum, &manufacturer,
 			&mixType, &recipeNumber, &objectName, &standardCode,
 			&createdAt, &updatedAt,
-		)
-		if err != nil {
+		); err != nil {
 			return nil, fmt.Errorf("failed to scan sample: %w", err)
 		}
 
-		s.CreatedAt, err = parseTime(createdAt)
-		if err != nil {
-			r.log.Warn("failed parse created at date", zap.Error(err))
-			s.CreatedAt = time.Now()
-		}
-
+		s.CreatedAt, _ = parseTime(createdAt)
 		if updatedAt != "" {
-			s.UpdatedAt, err = parseTime(updatedAt)
-			if err != nil {
-				r.log.Warn("failed parse updated at date", zap.Error(err))
-			}
+			s.UpdatedAt, _ = parseTime(updatedAt)
 		}
-
 		s.CollectionDate, err = parseTime(collDateStr)
 		if err != nil {
-			r.log.Warn("failed parse collection date", zap.Error(err))
 			s.CollectionDate = time.Now()
 		}
 
@@ -276,48 +265,81 @@ func (r *SampleRepo) GetByGroupID(ctx context.Context, groupID string) ([]models
 		}
 
 		if err := s.FromJSON(rawJSON); err != nil {
-			r.log.Warn("Failed to unmarshal sample context",
-				zap.Error(err),
-				zap.String("sample_id", s.ID))
 			s.ContextParams = make(map[string]string)
 		}
 
 		samples = append(samples, s)
 	}
-
 	if err := rows.Err(); err != nil {
-		log.Error("rows iteration error", zap.Error(err))
 		return nil, fmt.Errorf("error iterating samples: %w", err)
 	}
-
-	log.Debug("samples retrieved successfully",
-		zap.String("group_id", groupID))
 	if samples == nil {
 		return []models.Sample{}, nil
 	}
-
 	return samples, nil
 }
 
-// Update обновляет данные образца в базе данных
-func (r *SampleRepo) Update(ctx context.Context, s models.Sample) error {
-	log := logQuery(ctx, r.log, "UPDATE", "samples",
-		zap.String("sample_id", s.ID),
-		zap.String("sample_number", s.SampleNumber),
+// GetFull — проба вместе с ситовым анализом и составом смеси.
+func (r *SampleRepo) GetFull(ctx context.Context, id string) (models.SampleFull, error) {
+	s, err := r.GetByID(ctx, id)
+	if err != nil {
+		return models.SampleFull{}, err
+	}
+	if s.ID == "" {
+		return models.SampleFull{}, nil
+	}
+
+	sieve, err := r.GetSieveAnalyses(ctx, id)
+	if err != nil {
+		return models.SampleFull{}, err
+	}
+	mix, err := r.GetMixComponents(ctx, id)
+	if err != nil {
+		return models.SampleFull{}, err
+	}
+
+	return models.SampleFull{
+		Sample:        s,
+		SieveAnalyses: sieve,
+		MixComponents: mix,
+	}, nil
+}
+
+// ============================================================================
+// UPDATE
+// ============================================================================
+
+// Update обновляет скалярные поля пробы + атомарно заменяет коллекции (если != nil).
+func (r *SampleRepo) Update(ctx context.Context, full models.SampleFull) error {
+	log := logQuery(ctx, r.log, "UPDATE (TX)", "samples + sieve_analyses + mix_components",
+		zap.String("sample_id", full.Sample.ID),
+		zap.Int("sieve_cnt", len(full.SieveAnalyses)),
+		zap.Int("mix_cnt", len(full.MixComponents)),
 	)
 	log.Debug("updating sample")
 
-	jsonData, err := s.ToJSON()
+	jsonData, err := full.Sample.ToJSON()
 	if err != nil {
-		log.Error("failed to marshal context params", zap.Error(err))
 		return fmt.Errorf("failed to marshal context params: %w", err)
 	}
 
-	nowUTC := time.Now().UTC()
-	nowStr := nowUTC.Format(timeLayout)
+	nowStr := time.Now().UTC().Format(timeLayout)
 
-	result, err := r.db.ExecContext(ctx,
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			if rbErr := tx.Rollback(); rbErr != nil {
+				log.Error("transaction rollback failed", zap.Error(rbErr))
+			}
+		}
+	}()
+
+	result, err := tx.ExecContext(ctx,
 		`UPDATE samples SET
+		    group_id = ?,
 		    sample_number = ?,
 		    material_id = ?,
 		    collection_place = ?,
@@ -339,86 +361,84 @@ func (r *SampleRepo) Update(ctx context.Context, s models.Sample) error {
 		    standard_code = ?,
 		    updated_at = ?
 		 WHERE id = ?`,
-		s.SampleNumber,
-		s.MaterialID,
-		s.CollectionPlace,
-		s.CollectionDate.Format(timeLayout),
+		full.Sample.GroupID,
+		full.Sample.SampleNumber,
+		full.Sample.MaterialID,
+		full.Sample.CollectionPlace,
+		full.Sample.CollectionDate.Format(timeLayout),
 		jsonData,
-		s.Note,
-		nullString(s.PhotoURL),
-		nullFloat64(s.LengthMM),
-		nullFloat64(s.WidthMM),
-		nullFloat64(s.HeightMM),
-		nullString(s.Shape),
-		nullFloat64(s.WeightGrams),
-		nullString(s.Color),
-		nullString(s.BatchNumber),
-		nullString(s.Manufacturer),
-		nullString(s.MixType),
-		nullString(s.RecipeNumber),
-		nullString(s.ObjectName),
-		nullString(s.StandardCode),
+		full.Sample.Note,
+		nullString(full.Sample.PhotoURL),
+		nullFloat64(full.Sample.LengthMM),
+		nullFloat64(full.Sample.WidthMM),
+		nullFloat64(full.Sample.HeightMM),
+		nullString(full.Sample.Shape),
+		nullFloat64(full.Sample.WeightGrams),
+		nullString(full.Sample.Color),
+		nullString(full.Sample.BatchNumber),
+		nullString(full.Sample.Manufacturer),
+		nullString(full.Sample.MixType),
+		nullString(full.Sample.RecipeNumber),
+		nullString(full.Sample.ObjectName),
+		nullString(full.Sample.StandardCode),
 		nowStr,
-		s.ID,
+		full.Sample.ID,
 	)
 	if err != nil {
-		log.Error("failed to update sample", zap.Error(err))
 		return fmt.Errorf("failed to update sample: %w", err)
 	}
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		log.Warn("failed to get rows affected", zap.Error(err))
-	} else if rowsAffected == 0 {
-		log.Warn("no sample found to update", zap.String("id", s.ID))
+	rowsAffected, _ := result.RowsAffected()
+	if rowsAffected == 0 {
 		return fmt.Errorf("sample not found")
+	}
+
+	// Коллекции заменяются всегда (delete + insert), т.к. сюда мы попадаем
+	// только когда сервис уже решил, что их надо заменить (положил в full).
+	if err = r.replaceSieveAnalyses(ctx, full.Sample.ID, full.SieveAnalyses, tx); err != nil {
+		return fmt.Errorf("failed to update sieve analyses: %w", err)
+	}
+	if err = r.replaceMixComponents(ctx, full.Sample.ID, full.MixComponents, tx); err != nil {
+		return fmt.Errorf("failed to update mix components: %w", err)
+	}
+
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	log.Info("sample updated successfully",
-		zap.String("id", s.ID),
+		zap.String("id", full.Sample.ID),
 		zap.Int64("rows_affected", rowsAffected))
 	return nil
 }
 
-// Delete удаляет образец по ID
+// ============================================================================
+// DELETE
+// ============================================================================
+
 func (r *SampleRepo) Delete(ctx context.Context, id string) error {
-	log := logQuery(ctx, r.log, "DELETE", "samples",
-		zap.String("sample_id", id))
+	log := logQuery(ctx, r.log, "DELETE", "samples", zap.String("sample_id", id))
 	log.Debug("deleting sample")
 
-	result, err := r.db.ExecContext(ctx,
-		`DELETE FROM samples WHERE id = ?`,
-		id,
-	)
+	result, err := r.db.ExecContext(ctx, `DELETE FROM samples WHERE id = ?`, id)
 	if err != nil {
-		log.Error("failed to delete sample", zap.Error(err))
 		return fmt.Errorf("failed to delete sample: %w", err)
 	}
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		log.Warn("failed to get rows affected", zap.Error(err))
-	} else if rowsAffected == 0 {
-		log.Warn("no sample found to delete", zap.String("id", id))
+	rowsAffected, _ := result.RowsAffected()
+	if rowsAffected == 0 {
 		return fmt.Errorf("sample not found")
 	}
 
-	log.Info("sample deleted successfully",
-		zap.String("id", id),
-		zap.Int64("rows_affected", rowsAffected))
+	log.Info("sample deleted successfully", zap.String("id", id))
 	return nil
 }
 
 // ============================================================================
-// Гранулометрический (зерновой) состав
+// SIEVE ANALYSES
 // ============================================================================
 
-// GetSieveAnalyses — загружает все строки ситового анализа для пробы.
 func (r *SampleRepo) GetSieveAnalyses(ctx context.Context, sampleID string) ([]models.SieveAnalysis, error) {
-	log := logQuery(ctx, r.log, "SELECT", "sieve_analyses",
-		zap.String("sample_id", sampleID))
-	log.Debug("fetching sieve analyses for sample")
-
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, sample_id, sieve_size_mm, passing_pct, retained_pct, sort_order, created_at
 		 FROM sieve_analyses WHERE sample_id = ? ORDER BY sort_order ASC, sieve_size_mm DESC`,
@@ -450,73 +470,45 @@ func (r *SampleRepo) GetSieveAnalyses(ctx context.Context, sampleID string) ([]m
 	return out, nil
 }
 
-// ReplaceSieveAnalyses — атомарно заменяет все строки ситового анализа для пробы.
-// Стратегия: DELETE + INSERT в одной транзакции.
-func (r *SampleRepo) ReplaceSieveAnalyses(ctx context.Context, sampleID string, items []models.SieveAnalysis) error {
-	log := logQuery(ctx, r.log, "REPLACE (TX)", "sieve_analyses",
-		zap.String("sample_id", sampleID),
-		zap.Int("count", len(items)))
-	log.Debug("replacing sieve analyses")
-
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer func() {
-		if err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil {
-				log.Error("transaction rollback failed", zap.Error(rbErr))
-			}
-		}
-	}()
-
-	if _, err = tx.ExecContext(ctx, `DELETE FROM sieve_analyses WHERE sample_id = ?`, sampleID); err != nil {
+// replaceSieveAnalyses — DELETE + INSERT в переданной транзакции.
+func (r *SampleRepo) replaceSieveAnalyses(ctx context.Context, sampleID string, items []models.SieveAnalysis, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sieve_analyses WHERE sample_id = ?`, sampleID); err != nil {
 		return fmt.Errorf("failed to delete existing sieve analyses: %w", err)
 	}
-
-	if len(items) > 0 {
-		nowStr := time.Now().UTC().Format(timeLayout)
-		stmt, prepErr := tx.PrepareContext(ctx,
-			`INSERT INTO sieve_analyses (id, sample_id, sieve_size_mm, passing_pct, retained_pct, sort_order, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)`)
-		if prepErr != nil {
-			return fmt.Errorf("failed to prepare sieve insert: %w", prepErr)
-		}
-		defer stmt.Close()
-
-		for i, sa := range items {
-			id := sa.ID
-			if id == "" {
-				id = uuid.New().String()
-			}
-			var retained interface{} = nil
-			if sa.RetainedPct != nil {
-				retained = *sa.RetainedPct
-			}
-			if _, execErr := stmt.ExecContext(ctx, id, sampleID, sa.SieveSizeMM, sa.PassingPct, retained, i, nowStr); execErr != nil {
-				return fmt.Errorf("failed to insert sieve analysis for size %.3f: %w", sa.SieveSizeMM, execErr)
-			}
-		}
+	if len(items) == 0 {
+		return nil
 	}
 
-	if err = tx.Commit(); err != nil {
-		log.Error("transaction commit failed", zap.Error(err))
-		return fmt.Errorf("failed to commit sieve replace: %w", err)
+	nowStr := time.Now().UTC().Format(timeLayout)
+	stmt, err := tx.PrepareContext(ctx,
+		`INSERT INTO sieve_analyses (id, sample_id, sieve_size_mm, passing_pct, retained_pct, sort_order, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return fmt.Errorf("failed to prepare sieve insert: %w", err)
 	}
-	log.Info("sieve analyses replaced successfully", zap.Int("count", len(items)))
+	defer stmt.Close()
+
+	for i, sa := range items {
+		id := sa.ID
+		if id == "" {
+			id = uuid.New().String()
+		}
+		var retained interface{}
+		if sa.RetainedPct != nil {
+			retained = *sa.RetainedPct
+		}
+		if _, execErr := stmt.ExecContext(ctx, id, sampleID, sa.SieveSizeMM, sa.PassingPct, retained, i, nowStr); execErr != nil {
+			return fmt.Errorf("failed to insert sieve analysis for size %.3f: %w", sa.SieveSizeMM, execErr)
+		}
+	}
 	return nil
 }
 
 // ============================================================================
-// Состав смеси (рецепт)
+// MIX COMPONENTS
 // ============================================================================
 
-// GetMixComponents — загружает все компоненты рецепта для пробы.
 func (r *SampleRepo) GetMixComponents(ctx context.Context, sampleID string) ([]models.MixComponent, error) {
-	log := logQuery(ctx, r.log, "SELECT", "mix_components",
-		zap.String("sample_id", sampleID))
-	log.Debug("fetching mix components for sample")
-
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, sample_id, material_id, material_name, content_pct, content_pct_100,
 		        dosage_per_1000g, is_additive, additive_type, additive_name,
@@ -576,115 +568,86 @@ func (r *SampleRepo) GetMixComponents(ctx context.Context, sampleID string) ([]m
 	return out, nil
 }
 
-// ReplaceMixComponents — атомарно заменяет все компоненты рецепта для пробы.
-// Стратегия: DELETE + INSERT в одной транзакции.
-func (r *SampleRepo) ReplaceMixComponents(ctx context.Context, sampleID string, items []models.MixComponent) error {
-	log := logQuery(ctx, r.log, "REPLACE (TX)", "mix_components",
-		zap.String("sample_id", sampleID),
-		zap.Int("count", len(items)))
-	log.Debug("replacing mix components")
+// replaceMixComponents — DELETE + INSERT в переданной транзакции.
+func (r *SampleRepo) replaceMixComponents(ctx context.Context, sampleID string, items []models.MixComponent, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM mix_components WHERE sample_id = ?`, sampleID); err != nil {
+		return fmt.Errorf("failed to delete existing mix components: %w", err)
+	}
+	if len(items) == 0 {
+		return nil
+	}
 
+	nowStr := time.Now().UTC().Format(timeLayout)
+	stmt, err := tx.PrepareContext(ctx,
+		`INSERT INTO mix_components
+		   (id, sample_id, material_id, material_name, content_pct, content_pct_100,
+		    dosage_per_1000g, is_additive, additive_type, additive_name,
+		    additive_pct_in_binder, sort_order, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return fmt.Errorf("failed to prepare mix insert: %w", err)
+	}
+	defer stmt.Close()
+
+	for i, mc := range items {
+		id := mc.ID
+		if id == "" {
+			id = uuid.New().String()
+		}
+		var materialID interface{}
+		if mc.MaterialID != nil && *mc.MaterialID != "" {
+			materialID = *mc.MaterialID
+		}
+		var contentPct, contentPct100, dosage, additivePct interface{}
+		if mc.ContentPct != nil {
+			contentPct = *mc.ContentPct
+		}
+		if mc.ContentPct100 != nil {
+			contentPct100 = *mc.ContentPct100
+		}
+		if mc.DosagePer1000g != nil {
+			dosage = *mc.DosagePer1000g
+		}
+		if mc.AdditivePctInBinder != nil {
+			additivePct = *mc.AdditivePctInBinder
+		}
+		isAdditive := 0
+		if mc.IsAdditive {
+			isAdditive = 1
+		}
+		if _, execErr := stmt.ExecContext(ctx,
+			id, sampleID, materialID, mc.MaterialName,
+			contentPct, contentPct100, dosage, isAdditive,
+			nullString(mc.AdditiveType), nullString(mc.AdditiveName), additivePct,
+			i, nowStr,
+		); execErr != nil {
+			return fmt.Errorf("failed to insert mix component %q: %w", mc.MaterialName, execErr)
+		}
+	}
+	return nil
+}
+
+// Публичные обёртки (на случай, если где-то используются отдельно)
+func (r *SampleRepo) ReplaceSieveAnalyses(ctx context.Context, sampleID string, items []models.SieveAnalysis) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
-	defer func() {
-		if err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil {
-				log.Error("transaction rollback failed", zap.Error(rbErr))
-			}
-		}
-	}()
-
-	if _, err = tx.ExecContext(ctx, `DELETE FROM mix_components WHERE sample_id = ?`, sampleID); err != nil {
-		return fmt.Errorf("failed to delete existing mix components: %w", err)
+	if err := r.replaceSieveAnalyses(ctx, sampleID, items, tx); err != nil {
+		_ = tx.Rollback()
+		return err
 	}
-
-	if len(items) > 0 {
-		nowStr := time.Now().UTC().Format(timeLayout)
-		stmt, prepErr := tx.PrepareContext(ctx,
-			`INSERT INTO mix_components
-			   (id, sample_id, material_id, material_name, content_pct, content_pct_100,
-			    dosage_per_1000g, is_additive, additive_type, additive_name,
-			    additive_pct_in_binder, sort_order, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-		if prepErr != nil {
-			return fmt.Errorf("failed to prepare mix insert: %w", prepErr)
-		}
-		defer stmt.Close()
-
-		for i, mc := range items {
-			id := mc.ID
-			if id == "" {
-				id = uuid.New().String()
-			}
-			var materialID interface{} = nil
-			if mc.MaterialID != nil && *mc.MaterialID != "" {
-				materialID = *mc.MaterialID
-			}
-			var contentPct, contentPct100, dosage, additivePct interface{} = nil, nil, nil, nil
-			if mc.ContentPct != nil {
-				contentPct = *mc.ContentPct
-			}
-			if mc.ContentPct100 != nil {
-				contentPct100 = *mc.ContentPct100
-			}
-			if mc.DosagePer1000g != nil {
-				dosage = *mc.DosagePer1000g
-			}
-			if mc.AdditivePctInBinder != nil {
-				additivePct = *mc.AdditivePctInBinder
-			}
-			isAdditive := 0
-			if mc.IsAdditive {
-				isAdditive = 1
-			}
-
-			if _, execErr := stmt.ExecContext(ctx,
-				id, sampleID, materialID, mc.MaterialName,
-				contentPct, contentPct100, dosage, isAdditive,
-				nullString(mc.AdditiveType), nullString(mc.AdditiveName), additivePct,
-				i, nowStr,
-			); execErr != nil {
-				return fmt.Errorf("failed to insert mix component %q: %w", mc.MaterialName, execErr)
-			}
-		}
-	}
-
-	if err = tx.Commit(); err != nil {
-		log.Error("transaction commit failed", zap.Error(err))
-		return fmt.Errorf("failed to commit mix replace: %w", err)
-	}
-	log.Info("mix components replaced successfully", zap.Int("count", len(items)))
-	return nil
+	return tx.Commit()
 }
 
-// ============================================================================
-// Расширенная загрузка пробы (SampleFull)
-// ============================================================================
-
-// GetFull — загружает пробу вместе с ситовым анализом и составом смеси.
-func (r *SampleRepo) GetFull(ctx context.Context, id string) (models.SampleFull, error) {
-	s, err := r.GetByID(ctx, id)
+func (r *SampleRepo) ReplaceMixComponents(ctx context.Context, sampleID string, items []models.MixComponent) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return models.SampleFull{}, err
+		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
-	if s.ID == "" {
-		return models.SampleFull{}, nil
+	if err := r.replaceMixComponents(ctx, sampleID, items, tx); err != nil {
+		_ = tx.Rollback()
+		return err
 	}
-
-	sieve, err := r.GetSieveAnalyses(ctx, id)
-	if err != nil {
-		return models.SampleFull{}, err
-	}
-	mix, err := r.GetMixComponents(ctx, id)
-	if err != nil {
-		return models.SampleFull{}, err
-	}
-
-	return models.SampleFull{
-		Sample:        s,
-		SieveAnalyses: sieve,
-		MixComponents: mix,
-	}, nil
+	return tx.Commit()
 }

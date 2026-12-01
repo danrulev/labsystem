@@ -22,7 +22,7 @@ func NewSampleService(repo SampleRepo, log *zap.Logger) *SampleService {
 }
 
 // CreateSample создает пробу отдельно (если нужно без протокола сразу)
-func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampleDTO, groupID string) (models.Sample, error) {
+func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampleDTO, groupID string) (models.SampleFull, error) {
 	log := loggerWith(ctx, s.log,
 		zap.String("service_name", "CreateSample"),
 		zap.String("group_id", groupID),
@@ -33,121 +33,209 @@ func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampl
 
 	// Валидация обязательных полей
 	if dto.SampleNumber == "" {
-		return models.Sample{}, errors.New("sample_number is required")
+		return models.SampleFull{}, errors.New("sample_number is required")
 	}
 	if dto.MaterialID == "" {
-		return models.Sample{}, errors.New("material_id is required")
+		return models.SampleFull{}, errors.New("material_id is required")
 	}
 	if groupID == "" {
-		return models.Sample{}, errors.New("group_id is required")
+		return models.SampleFull{}, errors.New("group_id is required")
 	}
 
 	nowUTC := time.Now().UTC()
-	sample := models.Sample{
-		ID:            uuid.New().String(),
-		GroupID:       groupID,
-		MaterialID:    dto.MaterialID,
-		SampleNumber:  dto.SampleNumber,
-		ContextParams: dto.ContextParams,
-		Note:          dto.Note,
-		PhotoURL:      dto.PhotoURL,
-		LengthMM:      dto.LengthMM,
-		WidthMM:       dto.WidthMM,
-		HeightMM:      dto.HeightMM,
-		Shape:         dto.Shape,
-		WeightGrams:   dto.WeightGrams,
-		Color:         dto.Color,
-		BatchNumber:   dto.BatchNumber,
-		Manufacturer:  dto.Manufacturer,
-		CreatedAt:     nowUTC,
-		UpdatedAt:     nowUTC,
+	sampleID := uuid.New().String()
+	sample := models.SampleFull{
+		Sample: models.Sample{
+			ID:            sampleID,
+			GroupID:       groupID,
+			MaterialID:    dto.MaterialID,
+			SampleNumber:  dto.SampleNumber,
+			ContextParams: dto.ContextParams,
+			Note:          dto.Note,
+			MixType:       dto.MixType,
+			RecipeNumber:  dto.RecipeNumber,
+			ObjectName:    dto.ObjectName,
+			StandardCode:  dto.StandardCode,
+			PhotoURL:      dto.PhotoURL,
+			LengthMM:      dto.LengthMM,
+			WidthMM:       dto.WidthMM,
+			HeightMM:      dto.HeightMM,
+			Shape:         dto.Shape,
+			WeightGrams:   dto.WeightGrams,
+			Color:         dto.Color,
+			BatchNumber:   dto.BatchNumber,
+			Manufacturer:  dto.Manufacturer,
+			CreatedAt:     nowUTC,
+			UpdatedAt:     nowUTC,
+		},
 	}
-
 	if dto.CollectionDate != nil {
-		sample.CollectionDate = *dto.CollectionDate
+		sample.Sample.CollectionDate = *dto.CollectionDate
 	}
-	sample.CollectionPlace = dto.CollectionPlace
+	sample.Sample.CollectionPlace = dto.CollectionPlace
 
-	log.Debug("saving sample to repository", zap.String("sample_id", sample.ID))
+	sample.SieveAnalyses = make([]models.SieveAnalysis, len(dto.SieveAnalyses))
+	for i, a := range dto.SieveAnalyses {
+		sample.SieveAnalyses[i] = models.SieveAnalysis{
+			SampleID:    sampleID,
+			SieveSizeMM: a.SieveSizeMM,
+			PassingPct:  a.PassingPct,
+			RetainedPct: a.RetainedPct,
+			SortOrder:   a.SortOrder,
+		}
+	}
+
+	sample.MixComponents = make([]models.MixComponent, len(dto.MixComponents))
+	for i, c := range dto.MixComponents {
+		sample.MixComponents[i] = models.MixComponent{
+			SampleID:            sampleID,
+			MaterialID:          c.MaterialID,
+			MaterialName:        c.MaterialName,
+			ContentPct:          c.ContentPct,
+			ContentPct100:       c.ContentPct100,
+			DosagePer1000g:      c.DosagePer1000g,
+			IsAdditive:          c.IsAdditive,
+			AdditiveType:        c.AdditiveType,
+			AdditiveName:        c.AdditiveName,
+			AdditivePctInBinder: c.AdditivePctInBinder,
+			SortOrder:           c.SortOrder,
+		}
+	}
+
+	log.Debug("saving sample to repository", zap.String("sample_id", sample.Sample.ID))
 	if err := s.repo.Create(ctx, sample); err != nil {
 		log.Error("failed to create sample in repository",
 			zap.Error(err),
-			zap.String("sample_id", sample.ID),
+			zap.String("sample_id", sample.Sample.ID),
 			zap.String("group_id", groupID))
-		return models.Sample{}, err
+		return models.SampleFull{}, err
 	}
 
 	log.Info("sample successfully created",
-		zap.String("sample_id", sample.ID),
-		zap.String("sample_number", sample.SampleNumber))
+		zap.String("sample_id", sample.Sample.ID),
+		zap.String("sample_number", sample.Sample.SampleNumber))
 	return sample, nil
 }
 
-// UpdateSample обновляет данные пробы с валидацией и логированием
-func (s *SampleService) UpdateSample(ctx context.Context, id string, dto models.UpdateSampleDTO) (models.Sample, error) {
+// UpdateSample обновляет данные пробы с валидацией и логированием.
+// Все поля DTO — опциональны. nil = «не менять», не-nil = «присвоить» (включая пустые значения).
+func (s *SampleService) UpdateSample(ctx context.Context, id string, dto models.UpdateSampleDTO) (models.SampleFull, error) {
 	log := loggerWith(ctx, s.log,
 		zap.String("service_name", "UpdateSample"),
 		zap.String("sample_id", id),
 	)
 	log.Debug("updating sample")
 
-	// Получаем текущий образец
-	existing, err := s.repo.GetByID(ctx, id)
+	if id == "" {
+		return models.SampleFull{}, errors.New("sample id is required")
+	}
+
+	// 1. Получаем текущий образец
+	existing, err := s.repo.GetFull(ctx, id)
 	if err != nil {
 		log.Error("failed to get existing sample", zap.Error(err))
-		return models.Sample{}, fmt.Errorf("failed to get sample: %w", err)
+		return models.SampleFull{}, fmt.Errorf("failed to get sample: %w", err)
 	}
-	if existing.ID == "" {
-		return models.Sample{}, errors.New("sample not found")
+	if existing.Sample.ID == "" {
+		return models.SampleFull{}, errors.New("sample not found")
 	}
 
-	// Валидация обязательных полей
+	// 2. Обязательные поля: sample_number и material_id
+	//    (по контракту DTO они обязательны, но проверяем на пустоту)
 	if dto.SampleNumber != "" {
-		existing.SampleNumber = dto.SampleNumber
-	} else {
-		return models.Sample{}, errors.New("sample_number is required")
-	}
-	if dto.MaterialID != "" {
-		existing.MaterialID = dto.MaterialID
-	} else {
-		return models.Sample{}, errors.New("material_id is required")
+		existing.Sample.SampleNumber = dto.SampleNumber
+	} else if existing.Sample.SampleNumber == "" {
+		return models.SampleFull{}, errors.New("sample_number is required")
 	}
 
-	// Обновляем остальные поля из DTO
-	if dto.CollectionPlace != "" {
-		existing.CollectionPlace = dto.CollectionPlace
+	if dto.MaterialID != "" {
+		existing.Sample.MaterialID = dto.MaterialID
+	} else if existing.Sample.MaterialID == "" {
+		return models.SampleFull{}, errors.New("material_id is required")
 	}
+
+	// 3. Опциональные скалярные поля — присваиваем только если переданы
 	if dto.CollectionDate != nil {
-		existing.CollectionDate = *dto.CollectionDate
+		existing.Sample.CollectionDate = *dto.CollectionDate
+	}
+	if dto.CollectionPlace != nil {
+		existing.Sample.CollectionPlace = *dto.CollectionPlace
 	}
 	if dto.ContextParams != nil {
-		existing.ContextParams = dto.ContextParams
+		existing.Sample.ContextParams = dto.ContextParams
 	}
-	
-	// Обновляем расширенные поля
-	existing.Note = dto.Note
-	existing.PhotoURL = dto.PhotoURL
-	existing.LengthMM = dto.LengthMM
-	existing.WidthMM = dto.WidthMM
-	existing.HeightMM = dto.HeightMM
-	existing.Shape = dto.Shape
-	existing.WeightGrams = dto.WeightGrams
-	existing.Color = dto.Color
-	existing.BatchNumber = dto.BatchNumber
-	existing.Manufacturer = dto.Manufacturer
-	existing.UpdatedAt = time.Now().UTC()
+	if dto.Note != nil {
+		existing.Sample.Note = *dto.Note
+	}
+	if dto.GroupID != nil {
+		existing.Sample.GroupID = *dto.GroupID
+	}
 
-	log.Debug("updating sample in repository", zap.String("sample_id", existing.ID))
+	// Идентификация смеси / рецепта / объекта / стандарта
+	if dto.MixType != nil {
+		existing.Sample.MixType = *dto.MixType
+	}
+	if dto.RecipeNumber != nil {
+		existing.Sample.RecipeNumber = *dto.RecipeNumber
+	}
+	if dto.ObjectName != nil {
+		existing.Sample.ObjectName = *dto.ObjectName
+	}
+	if dto.StandardCode != nil {
+		existing.Sample.StandardCode = *dto.StandardCode
+	}
+
+	// Расширенные поля образца
+	if dto.PhotoURL != nil {
+		existing.Sample.PhotoURL = *dto.PhotoURL
+	}
+	if dto.LengthMM != nil {
+		existing.Sample.LengthMM = dto.LengthMM
+	}
+	if dto.WidthMM != nil {
+		existing.Sample.WidthMM = dto.WidthMM
+	}
+	if dto.HeightMM != nil {
+		existing.Sample.HeightMM = dto.HeightMM
+	}
+	if dto.Shape != nil {
+		existing.Sample.Shape = *dto.Shape
+	}
+	if dto.WeightGrams != nil {
+		existing.Sample.WeightGrams = dto.WeightGrams
+	}
+	if dto.Color != nil {
+		existing.Sample.Color = *dto.Color
+	}
+	if dto.BatchNumber != nil {
+		existing.Sample.BatchNumber = *dto.BatchNumber
+	}
+	if dto.Manufacturer != nil {
+		existing.Sample.Manufacturer = *dto.Manufacturer
+	}
+
+	if dto.SieveAnalyses != nil {
+		existing.SieveAnalyses = *dto.SieveAnalyses
+	}
+
+	if dto.MixComponents != nil {
+		existing.MixComponents = *dto.MixComponents
+	}
+
+	existing.Sample.UpdatedAt = time.Now().UTC()
+
+	// 4. Сохраняем скалярные поля пробы
+	log.Debug("updating sample in repository", zap.String("sample_id", existing.Sample.ID))
 	if err := s.repo.Update(ctx, existing); err != nil {
 		log.Error("failed to update sample in repository",
 			zap.Error(err),
-			zap.String("sample_id", existing.ID))
-		return models.Sample{}, fmt.Errorf("failed to update sample: %w", err)
+			zap.String("sample_id", existing.Sample.ID))
+		return models.SampleFull{}, fmt.Errorf("failed to update sample: %w", err)
 	}
 
 	log.Info("sample successfully updated",
-		zap.String("sample_id", existing.ID),
-		zap.String("sample_number", existing.SampleNumber))
+		zap.String("sample_id", existing.Sample.ID),
+		zap.String("sample_number", existing.Sample.SampleNumber))
 	return existing, nil
 }
 
@@ -239,4 +327,18 @@ func (s *SampleService) GetSamplesByGroupID(ctx context.Context, groupID string)
 		zap.String("group_id", groupID),
 		zap.Int("count", len(samples)))
 	return samples, nil
+}
+
+func (s *SampleService) GetSampleFull(ctx context.Context, id string) (models.SampleFull, error) {
+	if id == "" {
+		return models.SampleFull{}, errors.New("sample id is required")
+	}
+	full, err := s.repo.GetFull(ctx, id)
+	if err != nil {
+		return models.SampleFull{}, fmt.Errorf("failed to get sample: %w", err)
+	}
+	if full.Sample.ID == "" {
+		return models.SampleFull{}, errors.New("sample not found")
+	}
+	return full, nil
 }

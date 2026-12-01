@@ -657,19 +657,23 @@ func (r *ProtocolRepo) GetList(ctx context.Context, filter models.ProtocolListFi
 	return protocols, total, nil
 }
 
-// GetProtocolFull загружает полный протокол с использованием одного запроса для результатов
+// GetProtocolFull загружает полный протокол с пробой, ситовым анализом,
+// составом смеси и результатами испытаний.
 func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.ProtocolFull, error) {
-	log := logQuery(ctx, r.log, "SELECT (FULL JOIN)", "protocols + samples + materials + test_results + test_methods",
+	log := logQuery(ctx, r.log, "SELECT (FULL JOIN)",
+		"protocols + samples + materials + sieve_analyses + mix_components + test_results + test_methods",
 		zap.String("protocol_id", id))
 	log.Debug("fetching full protocol with joins")
+
 	var full models.ProtocolFull
 
-	// Оптимизированный запрос с явным указанием полей и USING для JOIN
+	// 1. Основной запрос: протокол + проба + материал (включая новые поля пробы)
 	query := `
-		SELECT 
+		SELECT
 			p.id, p.sample_id, p.protocol_number, p.lab_name, p.operator_name, p.test_date, p.status, p.note, p.created_at, p.updated_at,
 			s.id, s.group_id, s.material_id, s.sample_number, s.collection_place, s.collection_date, s.context_params, s.note, s.created_at,
 			s.photo_url, s.length_mm, s.width_mm, s.height_mm, s.shape, s.weight_grams, s.color, s.batch_number, s.manufacturer,
+			s.mix_type, s.recipe_number, s.object_name, s.standard_code,
 			m.id, m.name, m.code, m.created_at
 		FROM protocols p
 		INNER JOIN samples s ON p.sample_id = s.id
@@ -682,14 +686,17 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	var photoURL sql.NullString
 	var lengthMM, widthMM, heightMM, weightGrams sql.NullFloat64
 	var shape, color, batchNumber, manufacturer sql.NullString
+	var mixType, recipeNumber, objectName, standardCode sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&full.Protocol.ID, &full.Protocol.SampleID, &full.Protocol.ProtocolNumber, &full.Protocol.LabName,
 		&full.Protocol.OperatorName, &testDateStr, &full.Protocol.Status, &full.Protocol.Note, &protCreatedAt, &protUpdatedAt,
 
-		&full.Sample.ID, &full.Sample.GroupID, &full.Sample.MaterialID, &full.Sample.SampleNumber, &full.Sample.CollectionPlace, &collDateStr, &rawContext, &full.Sample.Note, &sampCreatedAt,
+		&full.Sample.ID, &full.Sample.GroupID, &full.Sample.MaterialID, &full.Sample.SampleNumber,
+		&full.Sample.CollectionPlace, &collDateStr, &rawContext, &full.Sample.Note, &sampCreatedAt,
 
 		&photoURL, &lengthMM, &widthMM, &heightMM, &shape, &weightGrams, &color, &batchNumber, &manufacturer,
+		&mixType, &recipeNumber, &objectName, &standardCode,
 
 		&full.Material.ID, &full.Material.Name, &full.Material.Code, &matCreatedAt,
 	)
@@ -701,14 +708,15 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 		return models.ProtocolFull{}, err
 	}
 
+	// 2. Парсинг времени
 	full.Protocol.TestDate, _ = parseTime(testDateStr)
 	full.Sample.CollectionDate, _ = parseTime(collDateStr)
-
 	full.Protocol.CreatedAt, _ = parseTime(protCreatedAt)
 	full.Protocol.UpdatedAt, _ = parseTime(protUpdatedAt)
 	full.Sample.CreatedAt, _ = parseTime(sampCreatedAt)
 	full.Material.CreatedAt, _ = parseTime(matCreatedAt)
 
+	// 3. ContextParams (JSON)
 	if rawContext.Valid {
 		if err := full.Sample.FromJSON(rawContext.String); err != nil {
 			r.log.Warn("failed to parse sample context", zap.Error(err))
@@ -718,7 +726,7 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 		full.Sample.ContextParams = make(map[string]string)
 	}
 
-	// Заполняем расширенные поля образца из результата запроса
+	// 4. Расширенные поля пробы
 	if photoURL.Valid {
 		full.Sample.PhotoURL = photoURL.String
 	}
@@ -737,7 +745,6 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	if weightGrams.Valid {
 		full.Sample.WeightGrams = &weightGrams.Float64
 	}
-
 	if color.Valid {
 		full.Sample.Color = color.String
 	}
@@ -748,14 +755,116 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 		full.Sample.Manufacturer = manufacturer.String
 	}
 
-	// Оптимизированный запрос результатов с предварительной подготовкой statement
-	// Используем LEFT JOIN для normative_limits чтобы избежать N+1 запросов
+	// 5. Идентификация смеси / рецепта / объекта / стандарта
+	if mixType.Valid {
+		full.Sample.MixType = mixType.String
+	}
+	if recipeNumber.Valid {
+		full.Sample.RecipeNumber = recipeNumber.String
+	}
+	if objectName.Valid {
+		full.Sample.ObjectName = objectName.String
+	}
+	if standardCode.Valid {
+		full.Sample.StandardCode = standardCode.String
+	}
+
+	// 6. Ситовой анализ
+	sieveRows, sieveErr := r.db.QueryContext(ctx,
+		`SELECT id, sample_id, sieve_size_mm, passing_pct, retained_pct, sort_order, created_at
+		 FROM sieve_analyses WHERE sample_id = ? ORDER BY sort_order ASC, sieve_size_mm DESC`,
+		full.Sample.ID,
+	)
+	if sieveErr != nil {
+		log.Warn("failed to query sieve analyses", zap.Error(sieveErr))
+	} else {
+		full.SieveAnalyses = make([]models.SieveAnalysis, 0)
+		for sieveRows.Next() {
+			var sa models.SieveAnalysis
+			var retained sql.NullFloat64
+			var createdAt string
+			if scanErr := sieveRows.Scan(&sa.ID, &sa.SampleID, &sa.SieveSizeMM, &sa.PassingPct, &retained, &sa.SortOrder, &createdAt); scanErr != nil {
+				log.Warn("failed to scan sieve analysis", zap.Error(scanErr))
+				continue
+			}
+			if retained.Valid {
+				sa.RetainedPct = &retained.Float64
+			}
+			sa.CreatedAt, _ = parseTime(createdAt)
+			full.SieveAnalyses = append(full.SieveAnalyses, sa)
+		}
+		if err := sieveRows.Err(); err != nil {
+			log.Warn("sieve rows iteration error", zap.Error(err))
+		}
+		sieveRows.Close()
+	}
+
+	// 7. Состав смеси
+	mixRows, mixErr := r.db.QueryContext(ctx,
+		`SELECT id, sample_id, material_id, material_name, content_pct, content_pct_100,
+		        dosage_per_1000g, is_additive, additive_type, additive_name,
+		        additive_pct_in_binder, sort_order, created_at
+		 FROM mix_components WHERE sample_id = ? ORDER BY sort_order ASC`,
+		full.Sample.ID,
+	)
+	if mixErr != nil {
+		log.Warn("failed to query mix components", zap.Error(mixErr))
+	} else {
+		full.MixComponents = make([]models.MixComponent, 0)
+		for mixRows.Next() {
+			var mc models.MixComponent
+			var materialID, additiveType, additiveName sql.NullString
+			var contentPct, contentPct100, dosage, additivePct sql.NullFloat64
+			var isAdditive int
+			var createdAt string
+
+			if scanErr := mixRows.Scan(
+				&mc.ID, &mc.SampleID, &materialID, &mc.MaterialName,
+				&contentPct, &contentPct100, &dosage,
+				&isAdditive, &additiveType, &additiveName, &additivePct,
+				&mc.SortOrder, &createdAt,
+			); scanErr != nil {
+				log.Warn("failed to scan mix component", zap.Error(scanErr))
+				continue
+			}
+			if materialID.Valid {
+				mc.MaterialID = &materialID.String
+			}
+			if contentPct.Valid {
+				mc.ContentPct = &contentPct.Float64
+			}
+			if contentPct100.Valid {
+				mc.ContentPct100 = &contentPct100.Float64
+			}
+			if dosage.Valid {
+				mc.DosagePer1000g = &dosage.Float64
+			}
+			mc.IsAdditive = isAdditive == 1
+			if additiveType.Valid {
+				mc.AdditiveType = additiveType.String
+			}
+			if additiveName.Valid {
+				mc.AdditiveName = additiveName.String
+			}
+			if additivePct.Valid {
+				mc.AdditivePctInBinder = &additivePct.Float64
+			}
+			mc.CreatedAt, _ = parseTime(createdAt)
+			full.MixComponents = append(full.MixComponents, mc)
+		}
+		if err := mixRows.Err(); err != nil {
+			log.Warn("mix rows iteration error", zap.Error(err))
+		}
+		mixRows.Close()
+	}
+
+	// 8. Результаты испытаний (с методом и лимитом)
 	resultsQuery := `
-		SELECT 
+		SELECT
 			tr.id, tr.method_id, tr.input_data,
 			tr.calculated_value, tr.applied_limit_id, tr.is_compliant,
 			tr.deviation_msg, tr.note, tr.created_at,
-			m.name AS method_name,  
+			m.name AS method_name,
 			m.unit AS method_unit,
 			nl.limit_type, nl.min_value, nl.max_value
 		FROM test_results tr
@@ -771,31 +880,28 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	}
 	defer rows.Close()
 
-	// Предварительное выделение памяти для результатов (оптимизация)
 	full.Results = make([]models.TestResultResponse, 0)
 
 	for rows.Next() {
 		var res models.TestResultResponse
 		var rawJSON, createdAt string
 		var compliant *int
-
-		// Переменные для сканирования лимита
 		var limitType sql.NullString
 		var minVal, maxVal sql.NullFloat64
 
-		if err := rows.Scan(
+		if scanErr := rows.Scan(
 			&res.ID, &res.MethodID, &rawJSON,
 			&res.CalculatedValue, &res.AppliedLimitID, &compliant,
 			&res.DeviationMsg, &res.Note, &createdAt,
 			&res.MethodName, &res.MethodUnit,
 			&limitType, &minVal, &maxVal,
-		); err != nil {
-			return models.ProtocolFull{}, err
+		); scanErr != nil {
+			return models.ProtocolFull{}, scanErr
 		}
 
 		if rawJSON != "" && rawJSON != "{}" {
-			if err := json.Unmarshal([]byte(rawJSON), &res.InputData); err != nil {
-				r.log.Warn("failed to unmarshal input data", zap.Error(err))
+			if unmarshalErr := json.Unmarshal([]byte(rawJSON), &res.InputData); unmarshalErr != nil {
+				r.log.Warn("failed to unmarshal input data", zap.Error(unmarshalErr))
 				res.InputData = make(map[string]interface{})
 			}
 		} else {
@@ -808,12 +914,9 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 			v := *compliant == 1
 			res.IsCompliant = &v
 		}
-
-		// Сохраняем данные лимита в ответ
 		if limitType.Valid {
 			res.LimitType = limitType.String
 		}
-
 		if minVal.Valid {
 			res.MinValue = &minVal.Float64
 		}
@@ -831,7 +934,9 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 
 	log.Info("full protocol loaded successfully",
 		zap.String("protocol_number", full.Protocol.ProtocolNumber),
-		zap.Int("results_count", len(full.Results)))
+		zap.Int("results_count", len(full.Results)),
+		zap.Int("sieve_count", len(full.SieveAnalyses)),
+		zap.Int("mix_count", len(full.MixComponents)))
 
 	return full, nil
 }
