@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"desktop_lab/internal/models"
 	"fmt"
 	"net/http"
 
@@ -15,8 +14,8 @@ func (h *Handler) initReportRoutes(api *gin.RouterGroup) {
 	auth.Use(h.authMiddleware)
 	{
 		// Генерация PDF - все аутентифицированные с правом чтения отчетов
-		auth.GET("/protocol/:id/pdf", h.permissionMiddleware(models.PermReportRead), h.downloadProtocolPDF)
-		auth.GET("/group/:id/pdf", h.permissionMiddleware(models.PermReportRead), h.downloadGroupSummaryPDF)
+		auth.GET("/protocol/:id/pdf", h.downloadProtocolPDF)
+		auth.GET("/group/:id/pdf", h.downloadGroupSummaryPDF)
 	}
 }
 

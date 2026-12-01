@@ -13,18 +13,18 @@ func (h *Handler) initStandardRoutes(api *gin.RouterGroup) {
 	auth.Use(h.authMiddleware)
 	{
 		// Создание стандарта - только инженер и админ
-		auth.POST("/", h.permissionMiddleware(models.PermStandardCreate), h.createStandard)
+		auth.POST("/", h.createStandard)
 		// Чтение стандартов - все аутентифицированные
-		auth.GET("/material/:id", h.permissionMiddleware(models.PermStandardRead), h.getStandardsByMaterialID)
-		auth.GET("/:id/methods", h.permissionMiddleware(models.PermStandardRead), h.getMethodsByStandardID)
-		auth.GET("/:id/methods/full", h.permissionMiddleware(models.PermStandardRead), h.getMethodsFullByStandardID)
-		auth.GET("/method/:id/details", h.permissionMiddleware(models.PermStandardRead), h.getMethodDetails)
-		auth.GET("/:id/dimensions", h.permissionMiddleware(models.PermStandardRead), h.getStandardDimensions)
-		auth.GET("/:id/full", h.permissionMiddleware(models.PermStandardRead), h.getStandardFull)
+		auth.GET("/material/:id", h.getStandardsByMaterialID)
+		auth.GET("/:id/methods", h.getMethodsByStandardID)
+		auth.GET("/:id/methods/full", h.getMethodsFullByStandardID)
+		auth.GET("/method/:id/details", h.getMethodDetails)
+		auth.GET("/:id/dimensions", h.getStandardDimensions)
+		auth.GET("/:id/full", h.getStandardFull)
 		// Инвалидация кэша - только инженер и админ
-		auth.DELETE("/cache/:id", h.permissionMiddleware(models.PermStandardUpdate), h.invalidateStandardCache)
+		auth.DELETE("/cache/:id", h.invalidateStandardCache)
 		// Линковка измерений - только инженер и админ
-		auth.POST("/:id/dimensions/:dimId", h.permissionMiddleware(models.PermStandardUpdate), h.linkDimensionToStandard)
+		auth.POST("/:id/dimensions/:dimId", h.linkDimensionToStandard)
 	}
 }
 

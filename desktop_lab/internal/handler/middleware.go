@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	contextkeys "desktop_lab/internal/contextKey"
-	"desktop_lab/internal/models"
 	"desktop_lab/pkg/ratelimiter"
 	"errors"
 	"fmt"
@@ -144,7 +143,7 @@ func (h *Handler) authMiddleware(c *gin.Context) {
 		return
 	}
 
-	userID, role, err := h.auth.ParseToken(c.Request.Context(), accessToken)
+	userID, err := h.auth.ParseToken(c.Request.Context(), accessToken)
 	if err != nil {
 		// Для API запросов возвращаем JSON ошибку вместо редиректа
 		if c.GetHeader("Accept") == "application/json" || strings.HasPrefix(c.Request.URL.Path, "/api/") {
@@ -162,12 +161,6 @@ func (h *Handler) authMiddleware(c *gin.Context) {
 
 	// Сохраняем userID и роль в контексте
 	c.Set(userIDKey, userID)
-	c.Set(models.RoleKey, models.Role(role))
-
-	// Также добавляем роль в контекст запроса для сервисов
-	ctx := context.WithValue(c.Request.Context(), contextkeys.RoleKey, models.Role(role))
-	c.Request = c.Request.WithContext(ctx)
-
 	c.Next()
 }
 

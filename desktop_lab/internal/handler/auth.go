@@ -33,17 +33,6 @@ func (h *Handler) signUp(c *gin.Context) {
 		return
 	}
 
-	// Запрещаем регистрацию с ролью администратора через публичный API
-	// if user.Role == models.RoleAdmin {
-	// 	h.newErrorResponse(c, http.StatusForbidden, "sign up", "admin registration is not allowed", nil)
-	// 	return
-	// }
-
-	// Если роль не указана или невалидна, устанавливаем роль по умолчанию (client)
-	if !user.Role.IsValid() {
-		user.Role = models.RoleClient
-	}
-
 	userID, err := h.auth.SignUp(c.Request.Context(), user)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "sign up", "service error", err)
@@ -128,7 +117,6 @@ func (h *Handler) getMe(c *gin.Context) {
 		"id":         user.ID,
 		"name":       user.Name,
 		"email":      user.Email,
-		"role":       user.Role,
 		"created_at": user.CreatedAt,
 		"updated_at": user.UpdatedAt,
 	})

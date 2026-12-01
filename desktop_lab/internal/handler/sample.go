@@ -13,19 +13,19 @@ func (h *Handler) initSampleRoutes(api *gin.RouterGroup) {
 	auth.Use(h.authMiddleware)
 	{
 		// Создание пробы - техник, инженер, админ
-		auth.POST("/", h.permissionMiddleware(models.PermSampleCreate), h.createSample)
-		
+		auth.POST("/", h.createSample)
+
 		// Получение пробы по ID - техник, инженер, админ, клиент (только чтение)
-		auth.GET("/:id", h.permissionMiddleware(models.PermSampleRead), h.getSampleByID)
-		
+		auth.GET("/:id", h.getSampleByID)
+
 		// Обновление пробы - техник, инженер, админ
-		auth.PUT("/:id", h.permissionMiddleware(models.PermSampleUpdate), h.updateSample)
-		
+		auth.PUT("/:id", h.updateSample)
+
 		// Удаление пробы - только админ и инженер
-		auth.DELETE("/:id", h.permissionMiddleware(models.PermSampleDelete), h.deleteSample)
-		
+		auth.DELETE("/:id", h.deleteSample)
+
 		// Получение проб группы - техник, инженер, админ
-		auth.GET("/group/:groupID", h.permissionMiddleware(models.PermSampleRead), h.getSamplesByGroupID)
+		auth.GET("/group/:groupID", h.getSamplesByGroupID)
 	}
 }
 

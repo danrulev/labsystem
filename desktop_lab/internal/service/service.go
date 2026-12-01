@@ -5,7 +5,6 @@ import (
 	"desktop_lab/internal/config"
 	contextkeys "desktop_lab/internal/contextKey"
 	"desktop_lab/internal/models"
-	"desktop_lab/internal/repository/mysql_repo"
 	"time"
 
 	"go.uber.org/zap"
@@ -40,32 +39,6 @@ type MaterialRepo interface {
 	DeleteContextDimensionFromMaterial(ctx context.Context, materialID, dimensionID string) error
 }
 
-type OrganizationUserRepo interface {
-	Create(ctx context.Context, id string, ou models.CreateOrganizationUserRequest) error
-	GetByID(ctx context.Context, id string) (models.OrganizationUser, error)
-	GetByRole(ctx context.Context, organizationID, role string, limit, offset int64) ([]models.OrganizationUser, int64, error)
-	List(ctx context.Context, organizationID string, limit, offset int64) ([]models.OrganizationUser, int64, error)
-	UpdateUser(ctx context.Context, id string, role *string) (models.OrganizationUser, error)
-	Delete(ctx context.Context, id string) error
-}
-
-type OrganizationRepo interface {
-	Create(ctx context.Context, id string, org models.CreateOrganizationRequest) error
-	GetByID(ctx context.Context, id string) (models.Organization, error)
-	GetOrganizationByName(ctx context.Context, name string) (models.Organization, error)
-	List(ctx context.Context, limit, offset int64) ([]models.Organization, int64, error)
-	Update(ctx context.Context, id string, req models.UpdateOrganizationRequest) (models.Organization, error)
-	Delete(ctx context.Context, id string) error
-}
-
-type OrganizationTestsRepo interface {
-	Create(ctx context.Context, id string, req models.CreateOrganizationTestRequest) error
-	GetOrganizationTest(ctx context.Context, id string) (models.OrganizationTest, error)
-	ListOrganizationTests(ctx context.Context, limit, offset int64) ([]models.OrganizationTest, int64, error)
-	Update(ctx context.Context, id string, req models.UpdateOrganizationTestRequest) (models.OrganizationTest, error)
-	DeleteOrganizationTest(ctx context.Context, id string) error
-}
-
 // StandardRepo управляет стандартами, методами и нормативами
 type StandardRepo interface {
 	CreateFull(ctx context.Context, req models.CreateStandardRequest) (string, error)
@@ -81,24 +54,6 @@ type StandardRepo interface {
 	GetLimitConditions(ctx context.Context, limitID string) ([]models.LimitCondition, error)
 	GetLimitConditionsForMethod(ctx context.Context, methodID string) (map[string][]models.LimitCondition, error)
 	LinkDimensionToStandard(ctx context.Context, standardID, dimensionID string) error
-}
-
-// AnalyticsRepo интерфейс для репозитория аналитики
-type AnalyticsRepo interface {
-	GetOrdersChartData(ctx context.Context, dateFrom, dateTo time.Time, organizationID string) ([]models.TimeSeriesData, error)
-	GetRevenueChartData(ctx context.Context, dateFrom, dateTo time.Time, organizationID string) ([]models.TimeSeriesData, error)
-	GetTopCustomers(ctx context.Context, dateFrom, dateTo time.Time, organizationID string, limit int) ([]models.TopCustomer, error)
-	GetTopTests(ctx context.Context, dateFrom, dateTo time.Time, organizationID string, limit int) ([]models.TopTest, error)
-	GetLabUtilization(ctx context.Context, organizationID string) (models.LabUtilization, error)
-	GetOrderConversionStats(ctx context.Context, dateFrom, dateTo time.Time) (models.ApplicationFunnel, error)
-	GetAvgCompletionTime(ctx context.Context, dateFrom, dateTo time.Time) (time.Duration, error)
-	GetRejectionReasons(ctx context.Context, dateFrom, dateTo time.Time) ([]models.RejectionReason, error)
-	GetNonConformanceRate(ctx context.Context, dateFrom, dateTo time.Time, testMethodID string) (float64, error)
-	GetControlChartData(ctx context.Context, dateFrom, dateTo time.Time, testMethodID string) ([]models.ControlChartData, error)
-	GetMeasurementUncertainty(ctx context.Context, testMethodID string) (models.MeasurementUncertainty, error)
-	GetPLReport(ctx context.Context, periodStart, periodEnd time.Time) (models.PLReport, error)
-	GetAccountsReceivable(ctx context.Context, periodEnd time.Time) ([]models.AccountsReceivable, error)
-	GetTaxReports(ctx context.Context, periodStart, periodEnd time.Time) ([]models.TaxReport, error)
 }
 
 // ExperimentGroupRepo управляет группами экспериментов
@@ -189,17 +144,13 @@ type Services struct {
 	Auth           *AuthService
 	Dimensions     *DimensionService
 	Groups         *ExperimentGroupService
-	Invitations    *InvitationService
 	Materials      *MaterialService
-	Organizations  *OrganizationService
 	Profile        *ProfileService
 	Standards      *StandardService
 	Protocols      *ProtocolService
 	Samples        *SampleService
 	Reports        *ReportService
-	Orders         *OrderService
 	QualityControl *QualityControlService
-	Analytics      *AnalyticsService
 }
 
 func NewServices(
@@ -211,15 +162,9 @@ func NewServices(
 	tokenRepo TokenRepo,
 	userRepo UserRepo,
 	dimRepo DimensionRepo,
-	orgRepo OrganizationRepo,
-	orgTestsRepo OrganizationTestsRepo,
-	orgUserRepo OrganizationUserRepo,
-	orderRepo OrderRepo,
-	invRepo InvitationRepo,
 	auditRepo AuditRepo,
 	versionRepo ProtocolVersionRepo,
 	templateRepo ProtocolTemplateRepo,
-	analyticsRepo *mysql_repo.AnalyticsRepositoryImpl,
 
 	fontDir string,
 	templatesDir string,
@@ -236,15 +181,11 @@ func NewServices(
 	profile := NewProfileService(userRepo, log)
 	report := NewReportService(protocol, material, fontDir, templatesDir, wkhtmltopdfWindows, log)
 	dimension := NewDimensionService(dimRepo, log)
-	organization := NewOrganizationService(orgRepo, orgUserRepo, orgTestsRepo, log)
-	orders := NewOrderService(orderRepo, orgTestsRepo, log)
-	invitations := NewInvitationService(invRepo, orgRepo, userRepo, log)
+
 	qualityControl := NewQualityControlService(auditRepo, versionRepo, templateRepo, protRepo, userRepo, log)
-	analytics := NewAnalyticsService(analyticsRepo, stdRepo, log)
 	return &Services{
 		Auth:           auth,
 		Materials:      material,
-		Organizations:  organization,
 		Standards:      standards,
 		Profile:        profile,
 		Protocols:      protocol,
@@ -252,9 +193,6 @@ func NewServices(
 		Samples:        sample,
 		Reports:        report,
 		Dimensions:     dimension,
-		Orders:         orders,
-		Invitations:    invitations,
 		QualityControl: qualityControl,
-		Analytics:      analytics,
 	}
 }

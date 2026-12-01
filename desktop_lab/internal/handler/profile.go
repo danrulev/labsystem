@@ -21,7 +21,6 @@ func (h *Handler) initProfileRoutes(api *gin.RouterGroup) {
 	// Endpoint для получения списка активных сотрудников
 	api.GET("/employees",
 		h.authMiddleware,
-		h.permissionMiddleware(models.PermUserRead),
 		h.getEmployeesList,
 	)
 }

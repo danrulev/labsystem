@@ -54,7 +54,6 @@ func (s *AuthService) SignUp(ctx context.Context, req models.CreateUserRequest) 
 		Email:    req.Email,
 		Name:     req.Name,
 		Password: hash,
-		Role:     req.Role,
 	}
 
 	if err := s.user.Create(ctx, user); err != nil {
@@ -85,13 +84,13 @@ func (s *AuthService) SignIn(ctx context.Context, req models.SignInRequest) (mod
 		return models.TokenResponse{}, err
 	}
 
-	user, err := s.user.GetByID(ctx, userID)
+	_, err = s.user.GetByID(ctx, userID)
 	if err != nil {
 		log.Error("error fetching user", zap.Error(err))
 		return models.TokenResponse{}, err
 	}
 
-	token, err := s.generateAndSaveTokens(ctx, userID, user.Role)
+	token, err := s.generateAndSaveTokens(ctx, userID)
 	if err != nil {
 		log.Error("failed to generate or save tokens",
 			zap.String("user_id", userID),
@@ -120,8 +119,8 @@ func (a *AuthService) Logout(ctx context.Context, tokenID string) error {
 	return nil
 }
 
-func (a *AuthService) generateAndSaveTokens(ctx context.Context, userID string, role models.Role) (models.TokenResponse, error) {
-	accessToken, refreshToken, err := a.generateTokens(userID, role)
+func (a *AuthService) generateAndSaveTokens(ctx context.Context, userID string) (models.TokenResponse, error) {
+	accessToken, refreshToken, err := a.generateTokens(userID)
 	if err != nil {
 		return models.TokenResponse{}, err
 	}
@@ -136,17 +135,17 @@ func (a *AuthService) generateAndSaveTokens(ctx context.Context, userID string, 
 	}, nil
 }
 
-func (a *AuthService) generateTokens(userID string, role models.Role) (string, models.Token, error) {
-	accessToken, err := a.generateAccessToken(userID, role)
+func (a *AuthService) generateTokens(userID string) (string, models.Token, error) {
+	accessToken, err := a.generateAccessToken(userID)
 	if err != nil {
 		return "", models.Token{}, err
 	}
 
-	refreshToken := a.generateRefreshToken(userID, role)
+	refreshToken := a.generateRefreshToken(userID)
 	return accessToken, refreshToken, nil
 }
 
-func (a *AuthService) generateAccessToken(userID string, role models.Role) (string, error) {
+func (a *AuthService) generateAccessToken(userID string) (string, error) {
 	tkn := jwt.New()
 	if err := tkn.Set(jwt.SubjectKey, userID); err != nil {
 		return "", fmt.Errorf("failed to set subject in token: %w", err)
@@ -160,10 +159,6 @@ func (a *AuthService) generateAccessToken(userID string, role models.Role) (stri
 		return "", fmt.Errorf("failed to set issued at in token: %w", err)
 	}
 
-	if err := tkn.Set(models.RoleKey, role); err != nil {
-		return "", fmt.Errorf("failed to set role in token: %w", err)
-	}
-
 	accessToken, err := jwt.Sign(tkn, jwt.WithKey(jwa.HS256, []byte(a.cfg.JwtSecret)))
 	if err != nil {
 		return "", fmt.Errorf("failed to sign token: %s", err)
@@ -172,50 +167,39 @@ func (a *AuthService) generateAccessToken(userID string, role models.Role) (stri
 	return string(accessToken), nil
 }
 
-func (a *AuthService) generateRefreshToken(userID string, role models.Role) models.Token {
+func (a *AuthService) generateRefreshToken(userID string) models.Token {
 	return models.Token{
 		ID:        uuid.New().String(),
 		UserID:    userID,
-		Role:      role,
 		ExpiresAt: models.NewTimeString(time.Now().Add(a.cfg.RefreshTokenTTL)),
 	}
 }
 
-// Изменили сигнатуру: теперь возвращаем ещё и role
-func (a *AuthService) ParseToken(ctx context.Context, accessToken string) (string, string, error) {
+func (a *AuthService) ParseToken(ctx context.Context, accessToken string) (string, error) {
 	log := loggerWith(ctx, a.log, zap.String("service_name", "ParseToken"))
 
 	log.Debug("parsing token")
 	verified, err := jwt.Parse([]byte(accessToken), jwt.WithKey(jwa.HS256, []byte(a.cfg.JwtSecret)))
 	if err != nil {
 		log.Debug("failed to parse or verify access token", zap.Error(err))
-		return "", "", fmt.Errorf("invalid token")
+		return "", fmt.Errorf("invalid token")
 	}
 
 	subject, ok := verified.Get(jwt.SubjectKey)
 	if !ok {
 		log.Debug("token missing 'sub' claim")
-		return "", "", fmt.Errorf("invalid token")
+		return "", fmt.Errorf("invalid token")
 	}
 
 	userID, ok := subject.(string)
 	if !ok {
 		log.Debug("token 'sub' claim is not a string")
-		return "", "", fmt.Errorf("invalid token")
+		return "", fmt.Errorf("invalid token")
 	}
 
-	var role string
-	if roleClaim, ok := verified.Get("role"); ok {
-		if r, ok := roleClaim.(string); ok {
-			role = r
-		} else {
-			log.Debug("token 'role' claim is not a string")
-		}
-	}
+	log.Debug("token verified", zap.String("user_id", userID))
 
-	log.Debug("token verified", zap.String("user_id", userID), zap.String("role", role))
-
-	return userID, role, nil
+	return userID, nil
 }
 
 func (a *AuthService) RefreshToken(ctx context.Context, tokenID string) (models.TokenResponse, error) {
@@ -251,7 +235,7 @@ func (a *AuthService) RefreshToken(ctx context.Context, tokenID string) (models.
 		return models.TokenResponse{}, fmt.Errorf("token expired")
 	}
 
-	token, err := a.generateAndSaveTokens(ctx, tokenDB.UserID, tokenDB.Role)
+	token, err := a.generateAndSaveTokens(ctx, tokenDB.UserID)
 	if err != nil {
 		log.Error("failed to generate new tokens during refresh",
 			zap.String("user_id", tokenDB.UserID),

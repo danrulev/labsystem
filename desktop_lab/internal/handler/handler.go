@@ -23,18 +23,14 @@ type Handler struct {
 	log             *zap.Logger
 	auth            *service.AuthService
 	dimension       *service.DimensionService
-	invitation      *service.InvitationService
 	material        *service.MaterialService
 	profile         *service.ProfileService
 	group           *service.ExperimentGroupService
-	order           *service.OrderService
 	protocol        *service.ProtocolService
 	report          *service.ReportService
 	sample          *service.SampleService
 	standard        *service.StandardService
-	organization    *service.OrganizationService
 	qualityControl  *service.QualityControlService
-	analytics       *service.AnalyticsService
 	appRef          DatabaseSwitcher
 	frontendFS      embed.FS
 	frontendFSReady bool
@@ -46,18 +42,14 @@ type Handler struct {
 func NewHandler(
 	auth *service.AuthService,
 	dimension *service.DimensionService,
-	invitation *service.InvitationService,
 	material *service.MaterialService,
 	group *service.ExperimentGroupService,
-	organization *service.OrganizationService,
-	order *service.OrderService,
 	profile *service.ProfileService,
 	protocol *service.ProtocolService,
 	report *service.ReportService,
 	sample *service.SampleService,
 	standard *service.StandardService,
 	qualityControl *service.QualityControlService,
-	analytics *service.AnalyticsService,
 	appRef DatabaseSwitcher,
 	log *zap.Logger,
 	refreshTokenTTL time.Duration,
@@ -68,7 +60,6 @@ func NewHandler(
 	return &Handler{
 		auth:            auth,
 		dimension:       dimension,
-		invitation:      invitation,
 		material:        material,
 		group:           group,
 		profile:         profile,
@@ -76,10 +67,7 @@ func NewHandler(
 		report:          report,
 		sample:          sample,
 		standard:        standard,
-		organization:    organization,
-		order:           order,
 		qualityControl:  qualityControl,
-		analytics:       analytics,
 		appRef:          appRef,
 		log:             log,
 		refreshTokenTTL: refreshTokenTTL,
@@ -115,12 +103,7 @@ func (h *Handler) Init() *gin.Engine {
 	h.initProtocolRoutes(api)
 	h.initReportRoutes(api)
 	h.initDBRoutes(api)
-	h.initOrganizationRoutes(api)
 	h.initProfileRoutes(api)
-	h.initOrderRoutes(api)
-	h.initInvitationRoutes(api)
-	h.initQualityControlRoutes(api)
-	h.initAnalyticsRoutes(api)
 
 	// Frontend routes (SPA)
 	router.NoRoute(h.serveFrontend)

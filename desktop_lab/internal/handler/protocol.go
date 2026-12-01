@@ -14,21 +14,21 @@ func (h *Handler) initProtocolRoutes(api *gin.RouterGroup) {
 	auth.Use(h.authMiddleware)
 	{
 		// Создание протокола - инженер, админ
-		auth.POST("/", h.permissionMiddleware(models.PermProtocolCreate), h.createProtocol)
+		auth.POST("/", h.createProtocol)
 		// Чтение списка - все аутентифицированные
-		auth.GET("/", h.permissionMiddleware(models.PermProtocolRead), h.getProtocolList)
+		auth.GET("/", h.getProtocolList)
 		// Полное чтение - все аутентифицированные
-		auth.GET("/full/:id", h.permissionMiddleware(models.PermProtocolRead), h.getProtocolFull)
+		auth.GET("/full/:id", h.getProtocolFull)
 		// По группе - все аутентифицированные
-		auth.GET("/groups/:id", h.permissionMiddleware(models.PermProtocolRead), h.getProtocolsByGroupID)
+		auth.GET("/groups/:id", h.getProtocolsByGroupID)
 		// Сводка группы - все аутентифицированные
-		auth.GET("/summary/:id", h.permissionMiddleware(models.PermReportRead), h.getGroupSummary)
+		auth.GET("/summary/:id", h.getGroupSummary)
 		// Обновление статуса - инженер, админ
-		auth.PUT("/:id/status", h.permissionMiddleware(models.PermProtocolUpdate), h.updateProtocolStatus)
+		auth.PUT("/:id/status", h.updateProtocolStatus)
 		// Обновление протокола - инженер, админ
-		auth.PUT("/:id", h.permissionMiddleware(models.PermProtocolUpdate), h.updateProtocol)
+		auth.PUT("/:id", h.updateProtocol)
 		// Удаление - только инженер и админ
-		auth.DELETE("/:id", h.permissionMiddleware(models.PermProtocolDelete), h.deleteProtocol)
+		auth.DELETE("/:id", h.deleteProtocol)
 	}
 }
 

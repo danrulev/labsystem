@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"desktop_lab/internal/models"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -13,9 +12,9 @@ func (h *Handler) initMaterialRoutes(api *gin.RouterGroup) {
 	auth.Use(h.authMiddleware)
 	{
 		// Чтение материалов - все аутентифицированные
-		auth.GET("/", h.permissionMiddleware(models.PermMaterialRead), h.getMaterialList)
-		auth.GET("/:id", h.permissionMiddleware(models.PermMaterialRead), h.getMaterialByID)
-		auth.GET("/:id/dimensions", h.permissionMiddleware(models.PermDimensionRead), h.getDimensions)
+		auth.GET("/", h.getMaterialList)
+		auth.GET("/:id", h.getMaterialByID)
+		auth.GET("/:id/dimensions", h.getDimensions)
 	}
 }
 

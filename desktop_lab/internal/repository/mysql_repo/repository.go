@@ -9,44 +9,33 @@ import (
 )
 
 type Repository struct {
-	Dimension         *DimensionRepo
-	Group             *ExperimentGroupRepo
-	Invitation        *InvitationRepo
-	Material          *MaterialRepo
-	Order             *OrderRepo
-	Organization      *OrganizationRepo
-	OrganizationTests *OrganizationTestsRepo
-	OrganizationUser  *OrganizationUserRepo
-	Protocol          *ProtocolRepo
-	Sample            *SampleRepo
-	Standard          *StandardRepo
-	Token             *TokenRepo
-	User              *UserRepo
-	Audit             *AuditRepo
-	ProtocolVersion   *ProtocolVersionRepo
-	ProtocolTemplate  *ProtocolTemplateRepo
-	Analytics         *AnalyticsRepositoryImpl
+	Dimension *DimensionRepo
+	Group     *ExperimentGroupRepo
+	Material  *MaterialRepo
+
+	Protocol         *ProtocolRepo
+	Sample           *SampleRepo
+	Standard         *StandardRepo
+	Token            *TokenRepo
+	User             *UserRepo
+	Audit            *AuditRepo
+	ProtocolVersion  *ProtocolVersionRepo
+	ProtocolTemplate *ProtocolTemplateRepo
 }
 
 func NewRepository(db *sqlx.DB, log *zap.Logger) *Repository {
 	return &Repository{
-		Dimension:         NewDimensionRepo(db, log),
-		Group:             NewExperimentGroupRepo(db, log),
-		Invitation:        NewInvitationRepo(db, log),
-		Material:          NewMaterialRepo(db, log),
-		Order:             NewOrderRepo(db, log),
-		Organization:      NewOrganizationRepo(db, log),
-		OrganizationTests: NewOrganizationTestsRepo(db, log),
-		OrganizationUser:  NewOrganizationUserRepo(db, log),
-		Protocol:          NewProtocolRepo(db, log),
-		Sample:            NewSampleRepo(db, log),
-		Standard:          NewStandardRepo(db, log),
-		Token:             NewTokenRepo(db, log),
-		User:              NewUserRepo(db, log),
-		Audit:             NewAuditRepo(db, log),
-		ProtocolVersion:   NewProtocolVersionRepo(db, log),
-		ProtocolTemplate:  NewProtocolTemplateRepo(db, log),
-		Analytics:         NewAnalyticsRepository(db.DB),
+		Dimension:        NewDimensionRepo(db, log),
+		Group:            NewExperimentGroupRepo(db, log),
+		Material:         NewMaterialRepo(db, log),
+		Protocol:         NewProtocolRepo(db, log),
+		Sample:           NewSampleRepo(db, log),
+		Standard:         NewStandardRepo(db, log),
+		Token:            NewTokenRepo(db, log),
+		User:             NewUserRepo(db, log),
+		Audit:            NewAuditRepo(db, log),
+		ProtocolVersion:  NewProtocolVersionRepo(db, log),
+		ProtocolTemplate: NewProtocolTemplateRepo(db, log),
 	}
 }
 
@@ -69,4 +58,22 @@ func logQuery(ctx context.Context, log *zap.Logger, operation, table string, fie
 		zap.String("operation", operation),
 		zap.String("table", table),
 	}, fields...)...)
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func joinStrings(strs []string, sep string) string {
+	if len(strs) == 0 {
+		return ""
+	}
+	result := strs[0]
+	for i := 1; i < len(strs); i++ {
+		result += sep + strs[i]
+	}
+	return result
 }

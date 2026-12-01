@@ -23,14 +23,13 @@ func NewUserRepo(db *sqlx.DB, log *zap.Logger) *UserRepo {
 
 func (r *UserRepo) Create(ctx context.Context, user models.User) error {
 	log := logQuery(ctx, r.log, "INSERT", "users",
-		zap.String("id", user.ID), zap.String("name", user.Name), zap.String("email", user.Email), zap.String("role", user.Role.String()),
-	)
+		zap.String("id", user.ID), zap.String("name", user.Name), zap.String("email", user.Email))
 	log.Info("starting creating user")
 
 	// Рекомендуется также передавать created_at и updated_at, если они не имеют DEFAULT CURRENT_TIMESTAMP в БД
 	_, err := r.db.ExecContext(ctx,
-		"INSERT INTO users (id, name, email, password, role) VALUES (?, ?, ?, ?, ?)",
-		user.ID, user.Name, user.Email, user.Password, user.Role,
+		"INSERT INTO users (id, name, email, password) VALUES (?, ?, ?, ?)",
+		user.ID, user.Name, user.Email, user.Password,
 	)
 	if err != nil {
 		log.Error("failed to create user", zap.Error(err))
@@ -46,8 +45,8 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (models.User, error) 
 
 	var user models.User
 	// ДОБАВЛЕНО: AND deleted_at IS NULL
-	err := r.db.QueryRowContext(ctx, "SELECT id, name, email, role FROM users WHERE id = ? AND deleted_at IS NULL", id).Scan(
-		&user.ID, &user.Name, &user.Email, &user.Role)
+	err := r.db.QueryRowContext(ctx, "SELECT id, name, email FROM users WHERE id = ? AND deleted_at IS NULL", id).Scan(
+		&user.ID, &user.Name, &user.Email)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return models.User{}, fmt.Errorf("user not found")
@@ -66,7 +65,7 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*models.User, 
 	var user models.User
 	// ДОБАВЛЕНО: AND deleted_at IS NULL
 	err := r.db.QueryRowxContext(ctx,
-		`SELECT id, name, email, password, role, created_at, updated_at, deleted_at 
+		`SELECT id, name, email, password, created_at, updated_at, deleted_at 
 		 FROM users WHERE email = ? AND deleted_at IS NULL`, email).
 		StructScan(&user)
 	if err != nil {
@@ -86,7 +85,7 @@ func (r *UserRepo) GetByName(ctx context.Context, name string) (*models.User, er
 	var user models.User
 	// ДОБАВЛЕНО: AND deleted_at IS NULL
 	err := r.db.QueryRowxContext(ctx,
-		`SELECT id, name, email, password, role, created_at, updated_at, deleted_at 
+		`SELECT id, name, email, password, created_at, updated_at, deleted_at 
 		 FROM users WHERE name = ? AND deleted_at IS NULL`, name).
 		StructScan(&user)
 	if err != nil {
@@ -134,7 +133,7 @@ func (r *UserRepo) List(ctx context.Context, limit, offset int64) ([]models.User
 
 	// ДОБАВЛЕНО: WHERE deleted_at IS NULL
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, email, name, role, created_at, updated_at, deleted_at 
+		`SELECT id, email, name, created_at, updated_at, deleted_at 
 		 FROM users 
 		 WHERE deleted_at IS NULL
 		 ORDER BY created_at DESC 
@@ -156,7 +155,7 @@ func (r *UserRepo) List(ctx context.Context, limit, offset int64) ([]models.User
 
 		var createdAt, updatedAt, deletedAt sql.NullString // Безопаснее использовать sql.NullString
 
-		err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &createdAt, &updatedAt, &deletedAt)
+		err := rows.Scan(&u.ID, &u.Email, &u.Name, &createdAt, &updatedAt, &deletedAt)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -217,10 +216,6 @@ func (r *UserRepo) Update(ctx context.Context, id string, user models.UpdateUser
 		userUpdateFields = append(userUpdateFields, "password = ?")
 		userUpdateValues = append(userUpdateValues, *user.Password)
 	}
-	if user.Role != nil {
-		userUpdateFields = append(userUpdateFields, "role = ?")
-		userUpdateValues = append(userUpdateValues, *user.Role)
-	}
 
 	if len(userUpdateFields) == 0 {
 		log.Debug("no fields to update")
@@ -264,7 +259,7 @@ func (r *UserRepo) ListActive(ctx context.Context) ([]models.User, error) {
 	log.Debug("fetching active users list")
 
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, name, email, role, created_at, updated_at, deleted_at 
+		`SELECT id, name, email, created_at, updated_at, deleted_at 
 		 FROM users 
 		 WHERE deleted_at IS NULL
 		 ORDER BY name ASC`,
@@ -279,7 +274,7 @@ func (r *UserRepo) ListActive(ctx context.Context) ([]models.User, error) {
 		var u models.User
 		var createdAt, updatedAt, deletedAt sql.NullString
 
-		err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &createdAt, &updatedAt, &deletedAt)
+		err := rows.Scan(&u.ID, &u.Name, &u.Email, &createdAt, &updatedAt, &deletedAt)
 		if err != nil {
 			return nil, err
 		}

@@ -14,20 +14,20 @@ func (h *Handler) initGroupRoutes(api *gin.RouterGroup) {
 	auth.Use(h.authMiddleware)
 	{
 		// Создание группы - техник, инженер, админ
-		auth.POST("/", h.permissionMiddleware(models.PermGroupCreate), h.createGroup)
+		auth.POST("/", h.createGroup)
 		// Чтение списка - все аутентифицированные
-		auth.GET("/", h.permissionMiddleware(models.PermGroupRead), h.getGroupList)
+		auth.GET("/", h.getGroupList)
 		// Чтение по ID - все аутентифицированные
-		auth.GET("/:id", h.permissionMiddleware(models.PermGroupRead), h.getGroupByID)
+		auth.GET("/:id", h.getGroupByID)
 		// Обновление группы - техник, инженер, админ
-		auth.PUT("/:id", h.permissionMiddleware(models.PermGroupUpdate), h.updateGroup)
+		auth.PUT("/:id", h.updateGroup)
 		// Удаление группы - только инженер и админ
-		auth.DELETE("/:id", h.permissionMiddleware(models.PermGroupDelete), h.deleteGroup)
+		auth.DELETE("/:id", h.deleteGroup)
 
 		// Добавление пробы в группу - техник, инженер, админ
-		auth.PUT("/:id/samples/:sampleID", h.permissionMiddleware(models.PermGroupUpdate), h.addSampleToGroup)
+		auth.PUT("/:id/samples/:sampleID", h.addSampleToGroup)
 		// Удаление пробы из группы - техник, инженер, админ
-		auth.DELETE("/:id/samples/:sampleID", h.permissionMiddleware(models.PermGroupUpdate), h.removeSampleFromGroup)
+		auth.DELETE("/:id/samples/:sampleID", h.removeSampleFromGroup)
 	}
 }
 

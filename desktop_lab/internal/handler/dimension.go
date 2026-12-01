@@ -13,13 +13,13 @@ func (h *Handler) initDimensionRoutes(api *gin.RouterGroup) {
 	auth.Use(h.authMiddleware)
 	{
 		// Чтение измерений - все аутентифицированные
-		auth.GET("/", h.permissionMiddleware(models.PermDimensionRead), h.getAvailableDimensions)
-		auth.GET("/key/:key", h.permissionMiddleware(models.PermDimensionRead), h.getDimensionByKey)
+		auth.GET("/", h.getAvailableDimensions)
+		auth.GET("/key/:key", h.getDimensionByKey)
 		// Создание, обновление, удаление - только инженер и админ
-		auth.POST("/", h.permissionMiddleware(models.PermDimensionCreate), h.addDimension)
-		auth.PUT("/:id/values", h.permissionMiddleware(models.PermDimensionUpdate), h.updatePossibleValues)
-		auth.DELETE("/:id/values", h.permissionMiddleware(models.PermDimensionDelete), h.deletePossibleValues)
-		auth.DELETE("/:id", h.permissionMiddleware(models.PermDimensionDelete), h.deleteDimension)
+		auth.POST("/", h.addDimension)
+		auth.PUT("/:id/values", h.updatePossibleValues)
+		auth.DELETE("/:id/values", h.deletePossibleValues)
+		auth.DELETE("/:id", h.deleteDimension)
 	}
 }
 
