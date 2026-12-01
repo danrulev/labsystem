@@ -144,9 +144,9 @@ func (r *ProtocolRepo) CreateFull(ctx context.Context, protocol models.Protocol,
 // CreateWithSample создает пробу и протокол с результатами в одной транзакции.
 // Обеспечивает атомарность: либо создаются все записи, либо ни одной.
 // Принимает уже подготовленные результаты с вычисленными значениями.
-func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.Sample, protocol models.Protocol, results []models.TestResult) error {
+func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.SampleFull, protocol models.Protocol, results []models.TestResult) error {
 	log := logQuery(ctx, r.log, "INSERT (TX)", "samples + protocols + test_results",
-		zap.String("sample_id", sample.ID),
+		zap.String("sample_id", sample.Sample.ID),
 		zap.String("protocol_id", protocol.ID),
 		zap.String("protocol_number", protocol.ProtocolNumber),
 		zap.Int("results_count", len(results)),
@@ -177,40 +177,121 @@ func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.Sampl
 	nowUTC := time.Now().UTC()
 	nowStr := nowUTC.Format(timeLayout)
 	testDate := protocol.TestDate.Format(timeLayout)
-	collDate := sample.CollectionDate.Format(timeLayout)
+	collDate := sample.Sample.CollectionDate.Format(timeLayout)
 
 	protocol.CreatedAt = nowUTC
 	protocol.UpdatedAt = nowUTC
-	sample.CreatedAt = nowUTC
-	sample.UpdatedAt = nowUTC
+	sample.Sample.CreatedAt = nowUTC
+	sample.Sample.UpdatedAt = nowUTC
 
 	// 1. Создаем пробу (Sample)
-	rawContext, err := sample.ToJSON()
+	rawContext, err := sample.Sample.ToJSON()
 	if err != nil {
 		return fmt.Errorf("failed to marshal sample context: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO samples (id, group_id, material_id, sample_number, collection_place, collection_date, context_params, note, 
-		                      photo_url, length_mm, width_mm, height_mm, shape, weight_grams, color, batch_number, manufacturer, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		sample.ID, sample.GroupID, sample.MaterialID, sample.SampleNumber, sample.CollectionPlace, collDate, rawContext, sample.Note,
-		nullString(sample.PhotoURL),
-		nullFloat64(sample.LengthMM),
-		nullFloat64(sample.WidthMM),
-		nullFloat64(sample.HeightMM),
-		nullString(sample.Shape),
-		nullFloat64(sample.WeightGrams),
-		nullString(sample.Color),
-		nullString(sample.BatchNumber),
-		nullString(sample.Manufacturer),
+		`INSERT INTO samples (id, group_id, material_id, sample_number, collection_place, collection_date, context_params, note,
+		                      photo_url, length_mm, width_mm, height_mm, shape, weight_grams, color, batch_number, manufacturer,
+		                      mix_type, recipe_number, object_name, standard_code,
+		                      created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		sample.Sample.ID, sample.Sample.GroupID, sample.Sample.MaterialID, sample.Sample.SampleNumber, sample.Sample.CollectionPlace, collDate, rawContext, sample.Sample.Note,
+		nullString(sample.Sample.PhotoURL),
+		nullFloat64(sample.Sample.LengthMM),
+		nullFloat64(sample.Sample.WidthMM),
+		nullFloat64(sample.Sample.HeightMM),
+		nullString(sample.Sample.Shape),
+		nullFloat64(sample.Sample.WeightGrams),
+		nullString(sample.Sample.Color),
+		nullString(sample.Sample.BatchNumber),
+		nullString(sample.Sample.Manufacturer),
+		nullString(sample.Sample.MixType),
+		nullString(sample.Sample.RecipeNumber),
+		nullString(sample.Sample.ObjectName),
+		nullString(sample.Sample.StandardCode),
 		nowStr,
 		nowStr,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert sample: %w", err)
 	}
-	log.Debug("sample inserted", zap.String("sample_id", sample.ID))
+	log.Debug("sample inserted", zap.String("sample_id", sample.Sample.ID))
+
+	// 1.1. Ситовой анализ
+	if len(sample.SieveAnalyses) > 0 {
+		sieveStmt, prepErr := tx.PrepareContext(ctx,
+			`INSERT INTO sieve_analyses (id, sample_id, sieve_size_mm, passing_pct, retained_pct, sort_order, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`)
+		if prepErr != nil {
+			return fmt.Errorf("failed to prepare sieve insert: %w", prepErr)
+		}
+		defer sieveStmt.Close()
+		for i, sa := range sample.SieveAnalyses {
+			id := sa.ID
+			if id == "" {
+				id = uuid.New().String()
+			}
+			var retained interface{} = nil
+			if sa.RetainedPct != nil {
+				retained = *sa.RetainedPct
+			}
+			if _, execErr := sieveStmt.ExecContext(ctx, id, sample.Sample.ID, sa.SieveSizeMM, sa.PassingPct, retained, i, nowStr); execErr != nil {
+				return fmt.Errorf("failed to insert sieve analysis for size %.3f: %w", sa.SieveSizeMM, execErr)
+			}
+		}
+		log.Debug("sieve analyses inserted", zap.Int("count", len(sample.SieveAnalyses)))
+	}
+
+	// 1.2. Состав смеси
+	if len(sample.MixComponents) > 0 {
+		mixStmt, prepErr := tx.PrepareContext(ctx,
+			`INSERT INTO mix_components
+			   (id, sample_id, material_id, material_name, content_pct, content_pct_100,
+			    dosage_per_1000g, is_additive, additive_type, additive_name,
+			    additive_pct_in_binder, sort_order, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		if prepErr != nil {
+			return fmt.Errorf("failed to prepare mix insert: %w", prepErr)
+		}
+		defer mixStmt.Close()
+		for i, mc := range sample.MixComponents {
+			id := mc.ID
+			if id == "" {
+				id = uuid.New().String()
+			}
+			var materialID interface{} = nil
+			if mc.MaterialID != nil && *mc.MaterialID != "" {
+				materialID = *mc.MaterialID
+			}
+			var contentPct, contentPct100, dosage, additivePct interface{} = nil, nil, nil, nil
+			if mc.ContentPct != nil {
+				contentPct = *mc.ContentPct
+			}
+			if mc.ContentPct100 != nil {
+				contentPct100 = *mc.ContentPct100
+			}
+			if mc.DosagePer1000g != nil {
+				dosage = *mc.DosagePer1000g
+			}
+			if mc.AdditivePctInBinder != nil {
+				additivePct = *mc.AdditivePctInBinder
+			}
+			isAdditive := 0
+			if mc.IsAdditive {
+				isAdditive = 1
+			}
+			if _, execErr := mixStmt.ExecContext(ctx,
+				id, sample.Sample.ID, materialID, mc.MaterialName,
+				contentPct, contentPct100, dosage, isAdditive,
+				nullString(mc.AdditiveType), nullString(mc.AdditiveName), additivePct,
+				i, nowStr,
+			); execErr != nil {
+				return fmt.Errorf("failed to insert mix component %q: %w", mc.MaterialName, execErr)
+			}
+		}
+		log.Debug("mix components inserted", zap.Int("count", len(sample.MixComponents)))
+	}
 
 	// 2. Создаем протокол (Protocol)
 	_, err = tx.ExecContext(ctx,

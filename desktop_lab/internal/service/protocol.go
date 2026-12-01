@@ -81,26 +81,54 @@ func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req mode
 	}
 
 	// Подготавливаем данные для транзакции
-	sample := models.Sample{
-		ID:              sampleID,
-		GroupID:         req.GroupID,
-		MaterialID:      req.Sample.MaterialID,
-		CollectionPlace: req.Sample.CollectionPlace,
-		SampleNumber:    req.Sample.SampleNumber,
-		CollectionDate:  *req.Sample.CollectionDate,
-		ContextParams:   req.Sample.ContextParams,
-		Note:            req.Sample.Note,
+	sample := models.SampleFull{
+		Sample: models.Sample{
+			ID:              sampleID,
+			GroupID:         req.GroupID,
+			MaterialID:      req.Sample.MaterialID,
+			CollectionPlace: req.Sample.CollectionPlace,
+			SampleNumber:    req.Sample.SampleNumber,
+			CollectionDate:  *req.Sample.CollectionDate,
+			ContextParams:   req.Sample.ContextParams,
+			Note:            req.Sample.Note,
 
-		// Расширенные поля образца
-		PhotoURL:     req.Sample.PhotoURL,
-		LengthMM:     req.Sample.LengthMM,
-		WidthMM:      req.Sample.WidthMM,
-		HeightMM:     req.Sample.HeightMM,
-		Shape:        req.Sample.Shape,
-		WeightGrams:  req.Sample.WeightGrams,
-		Color:        req.Sample.Color,
-		BatchNumber:  req.Sample.BatchNumber,
-		Manufacturer: req.Sample.Manufacturer,
+			// Расширенные поля образца
+			PhotoURL:     req.Sample.PhotoURL,
+			LengthMM:     req.Sample.LengthMM,
+			WidthMM:      req.Sample.WidthMM,
+			HeightMM:     req.Sample.HeightMM,
+			Shape:        req.Sample.Shape,
+			WeightGrams:  req.Sample.WeightGrams,
+			Color:        req.Sample.Color,
+			BatchNumber:  req.Sample.BatchNumber,
+			Manufacturer: req.Sample.Manufacturer,
+		},
+	}
+
+	sample.SieveAnalyses = make([]models.SieveAnalysis, len(req.Sample.SieveAnalyses))
+	for i, a := range req.Sample.SieveAnalyses {
+		sample.SieveAnalyses[i] = models.SieveAnalysis{
+			SampleID:    sampleID,
+			SieveSizeMM: a.SieveSizeMM,
+			PassingPct:  a.PassingPct,
+			RetainedPct: a.RetainedPct,
+			SortOrder:   a.SortOrder,
+		}
+	}
+	sample.MixComponents = make([]models.MixComponent, len(req.Sample.MixComponents))
+	for i, c := range req.Sample.MixComponents {
+		sample.MixComponents[i] = models.MixComponent{
+			SampleID:            sampleID,
+			MaterialID:          c.MaterialID,
+			MaterialName:        c.MaterialName,
+			ContentPct:          c.ContentPct,
+			ContentPct100:       c.ContentPct100,
+			DosagePer1000g:      c.DosagePer1000g,
+			IsAdditive:          c.IsAdditive,
+			AdditiveName:        c.AdditiveName,
+			AdditivePctInBinder: c.AdditivePctInBinder,
+			SortOrder:           c.SortOrder,
+		}
 	}
 
 	protocol := models.Protocol{
@@ -116,7 +144,7 @@ func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req mode
 
 	// Обрабатываем результаты в сервисном слое (бизнес-логика)
 	log.Debug("processing results in service layer (formula calculation, limit validation)")
-	processedResults, err := s.processResults(ctx, req.Results, sample)
+	processedResults, err := s.processResults(ctx, req.Results, sample.Sample)
 	if err != nil {
 		log.Error("failed to process results", zap.Error(err))
 		return models.Protocol{}, fmt.Errorf("ошибка обработки результатов: %w", err)
