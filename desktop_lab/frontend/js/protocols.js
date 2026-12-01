@@ -9,23 +9,11 @@ const limit = 10;
 let viewingProtocolId = null;
 let editGroupsCache = [];
 
-// Проверяем права доступа для действий с протоколами
-function canEditProtocol() {
-  return auth.isEngineer();
-}
-
-function canDeleteProtocol() {
-  return auth.isEngineer();
-}
-
-function canCreateProtocol() {
-  return auth.isTechnician();
-}
-
 // === INIT ===
 document.addEventListener('DOMContentLoaded', async () => {
+  if (!(await auth.init())) return;
   initNavigation();
-  await loadEditGroups(); // Сначала загружаем группы для редактирования
+  await loadEditGroups();
   await loadProtocols();
   setupFilters();
 });
@@ -119,43 +107,38 @@ async function loadProtocols() {
 function renderProtocolsTable(protocols, meta) {
   const table = document.getElementById('protocolsTable');
   if (!table) return;
-  
+
   if (!protocols || !protocols.length) {
     table.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Нет протоколов</td></tr>';
     updatePagination(meta);
     return;
   }
-  
+
   let html = '';
   protocols.forEach(p => {
     const isDraft = p.status === 'draft';
     const statusClass = isDraft ? 'badge-warning' : 'badge-success';
     const statusText = isDraft ? 'Черновик' : 'Завершён';
-    
-    // Проверяем права доступа
-    const canEdit = canEditProtocol();
-    const canDelete = canDeleteProtocol();
-    const hasAnyAction = canEdit || canDelete;
-    
+
     html += `
       <tr>
-        <td><strong>${p.protocol_number || (p.id ? p.id.substring(0,8) : '')}</strong></td>
+        <td><strong>${p.protocol_number || (p.id ? p.id.substring(0, 8) : '')}</strong></td>
         <td>${formatDateOnly(p.created_at)}</td>
         <td>${p.lab_name || '—'}</td>
         <td>${p.sample_number || '—'}</td>
         <td><span class="badge ${statusClass}">${statusText}</span></td>
-        ${hasAnyAction ? `<td>
+        <td>
           <div class="actions">
             <button class="btn btn-small btn-secondary" onclick="viewProtocol('${p.id}')" title="Просмотр">👁️</button>
             <button class="btn btn-small btn-secondary" onclick="downloadPDF('${p.id}')" title="Скачать PDF">📥</button>
-            ${isDraft && canEdit ? `<button class="btn btn-small btn-warning" onclick="editProtocol('${p.id}')" title="Редактировать">✏️</button>` : ''}
-            ${isDraft && canEdit ? `<button class="btn btn-small btn-success" onclick="completeProtocol('${p.id}')" title="Завершить">✓</button>` : ''}
-            ${canDelete ? `<button class="btn btn-small btn-danger" onclick="deleteProtocol('${p.id}')" title="Удалить">🗑️</button>` : ''}
+            ${isDraft ? `<button class="btn btn-small btn-warning" onclick="editProtocol('${p.id}')" title="Редактировать">✏️</button>` : ''}
+            ${isDraft ? `<button class="btn btn-small btn-success" onclick="completeProtocol('${p.id}')" title="Завершить">✓</button>` : ''}
+            <button class="btn btn-small btn-danger" onclick="deleteProtocol('${p.id}')" title="Удалить">🗑️</button>
           </div>
-        </td>` : '<td class="text-muted">—</td>'}
+        </td>
       </tr>`;
   });
-  
+
   table.innerHTML = html;
   updatePagination(meta);
 }

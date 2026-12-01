@@ -1,392 +1,296 @@
 import { api } from './api.js';
 import { showToast, setLoading } from './utils.js';
 import { initNavigation } from './navigation.js';
+import { auth } from './auth.js';
 
-// === STATE ===
 let allSamples = [];
 let materials = [];
 let groups = [];
 
-// Счётчики для динамических таблиц
-let sieveRowCounter = 0;
-let mixRowCounter = 0;
-
-// === INIT ===
 document.addEventListener('DOMContentLoaded', async () => {
-  console.log('🚀 Samples page loaded');
-
+  if (!(await auth.init())) return;
   initNavigation();
   setupFormListeners();
+  setupTabs();
+  await Promise.all([loadMaterials(), loadGroups()]);
+  await loadSamples();
 });
+
+function setupTabs() {
+  document.querySelectorAll('#sampleTabs .tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      const n = tab.dataset.tab;
+      document.querySelectorAll('#sampleTabs .tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('#sampleModal .tab-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === n));
+    });
+  });
+}
 
 function setupFormListeners() {
   const form = document.getElementById('sampleForm');
-  if (form) {
-    form.addEventListener('submit', handleFormSubmit);
-  }
+  if (form) form.addEventListener('submit', handleFormSubmit);
 }
 
-// === LOADERS ===
-
+// === ЗАГРУЗКА ===
 async function loadMaterials() {
   const sel = document.getElementById('materialSelect');
   const filterSel = document.getElementById('filterMaterial');
-  if (!sel && !filterSel) return;
-
   try {
     const data = await api.getMaterials();
     materials = Array.isArray(data) ? data : (data?.items || []);
-
     if (sel) {
       sel.innerHTML = '<option value="">-- Выберите материал --</option>';
-      materials.forEach(m => {
-        const opt = document.createElement('option');
-        opt.value = m.id;
-        opt.textContent = m.name || 'Без названия';
-        sel.appendChild(opt);
-      });
+      materials.forEach(m => sel.innerHTML += `<option value="${m.id}">${m.name || '—'}</option>`);
     }
-
     if (filterSel) {
       filterSel.innerHTML = '<option value="">Все материалы</option>';
-      materials.forEach(m => {
-        const opt = document.createElement('option');
-        opt.value = m.id;
-        opt.textContent = m.name || 'Без названия';
-        filterSel.appendChild(opt);
-      });
+      materials.forEach(m => filterSel.innerHTML += `<option value="${m.id}">${m.name || '—'}</option>`);
     }
-
-    console.log(`✅ Loaded ${materials.length} materials`);
-  } catch (err) {
-    console.error('❌ Failed to load materials:', err);
-    showToast('Не удалось загрузить материалы', true);
+  } catch (e) {
+    console.error('Load materials error:', e);
   }
 }
 
 async function loadGroups() {
   const sel = document.getElementById('groupSelect');
   const filterSel = document.getElementById('filterGroup');
-  if (!sel && !filterSel) return;
-
   try {
-    const res = await api.getGroups('limit=100&offset=0');
-    groups = res.items || (Array.isArray(res) ? res : []);
-
+    const res = await api.getGroups('limit=200&offset=0');
+    groups = res.items || [];
     if (sel) {
       sel.innerHTML = '<option value="">-- Без группы --</option>';
-      groups.forEach(g => {
-        const opt = document.createElement('option');
-        opt.value = g.id;
-        opt.textContent = g.name;
-        sel.appendChild(opt);
-      });
+      groups.forEach(g => sel.innerHTML += `<option value="${g.id}">${g.name}</option>`);
     }
-
     if (filterSel) {
       filterSel.innerHTML = '<option value="">Все группы</option>';
-      groups.forEach(g => {
-        const opt = document.createElement('option');
-        opt.value = g.id;
-        opt.textContent = g.name;
-        filterSel.appendChild(opt);
-      });
+      groups.forEach(g => filterSel.innerHTML += `<option value="${g.id}">${g.name}</option>`);
     }
-
-    console.log(`✅ Loaded ${groups.length} groups`);
-  } catch (err) {
-    console.error('❌ Failed to load groups', err);
+  } catch (e) {
+    console.error('Load groups error:', e);
   }
 }
 
-async function loadSamples(groupFilter = '', materialFilter = '') {
+async function loadSamples() {
   const container = document.getElementById('samplesContainer');
   if (!container) return;
-
-  container.innerHTML = '<div class="text-muted">Загрузка образцов...</div>';
-
+  container.innerHTML = '<div class="text-muted">Загрузка...</div>';
   try {
-    let samples = [];
+    const filterGroup = document.getElementById('filterGroup')?.value || '';
+    const filterMaterial = document.getElementById('filterMaterial')?.value || '';
 
-    if (groupFilter) {
-      samples = await api.getSamplesByGroup(groupFilter);
-    } else {
-      if (groups.length > 0) {
-        for (const group of groups.slice(0, 10)) {
-          const groupSamples = await api.getSamplesByGroup(group.id);
-          samples = samples.concat(groupSamples || []);
-        }
-      }
-    }
+    const params = new URLSearchParams();
+    params.set('limit', '200');
+    params.set('offset', '0');
+    if (filterGroup) params.set('group_id', filterGroup);
+    if (filterMaterial) params.set('material_id', filterMaterial);
 
-    if (materialFilter) {
-      samples = samples.filter(s => s.material_id === materialFilter);
-    }
-
-    allSamples = samples;
-
-    if (!samples || samples.length === 0) {
-      container.innerHTML = '<div class="text-muted">Нет доступных образцов</div>';
-      return;
-    }
-
-    renderSamples(samples);
-    console.log(`✅ Rendered ${samples.length} samples`);
-  } catch (err) {
-    console.error('❌ Failed to load samples:', err);
+    const res = await api.request(`/sample?${params.toString()}`);
+    allSamples = res.items || (Array.isArray(res) ? res : []);
+    renderSamples(allSamples);
+  } catch (e) {
+    console.error('Load samples error:', e);
     container.innerHTML = '<div class="text-danger">Ошибка загрузки образцов</div>';
-    showToast('Не удалось загрузить образцы', true);
   }
 }
-
-// === RENDER ===
 
 function renderSamples(samples) {
   const container = document.getElementById('samplesContainer');
-  if (!container) return;
-
-  let html = '';
-  samples.forEach(sample => {
-    const material = materials.find(m => m.id === sample.material_id);
-    const group = groups.find(g => g.id === sample.group_id);
-
-    html += `
-      <div class="sample-card">
-        <div class="sample-header">
-          <div>
-            <div class="sample-number">${escapeHtml(sample.sample_number)}</div>
-            <div class="text-muted small">${material ? escapeHtml(material.name) : 'Неизвестный материал'}</div>
-          </div>
-          <div class="sample-actions">
-            <button class="btn btn-sm btn-secondary" onclick="editSample('${sample.id}')">✏️</button>
-            <button class="btn btn-sm btn-danger" onclick="deleteSample('${sample.id}')">🗑️</button>
-          </div>
+  if (!samples.length) {
+    container.innerHTML = '<div class="text-muted">Нет образцов</div>';
+    return;
+  }
+  container.innerHTML = samples.map(s => {
+    const mat = materials.find(m => m.id === s.material_id);
+    const grp = groups.find(g => g.id === s.group_id);
+    return `
+      <div class="card">
+        <div class="flex justify-between items-center mb-2">
+          <strong>${escapeHtml(s.sample_number || s.id.substring(0,8))}</strong>
+          <span class="badge badge-info">${escapeHtml(mat?.name || '—')}</span>
         </div>
-
-        ${sample.photo_url ? `<img src="${escapeHtml(sample.photo_url)}" alt="Фото образца" class="sample-photo-preview mb-3">` : ''}
-
-        <div class="sample-details-grid">
-          ${sample.collection_place ? `
-            <div class="detail-item">
-              <div class="detail-label">Место отбора</div>
-              <div class="detail-value">${escapeHtml(sample.collection_place)}</div>
-            </div>
-          ` : ''}
-
-          ${sample.length_mm != null ? `
-            <div class="detail-item">
-              <div class="detail-label">Длина</div>
-              <div class="detail-value">${sample.length_mm} мм</div>
-            </div>
-          ` : ''}
-
-          ${sample.width_mm != null ? `
-            <div class="detail-item">
-              <div class="detail-label">Ширина</div>
-              <div class="detail-value">${sample.width_mm} мм</div>
-            </div>
-          ` : ''}
-
-          ${sample.height_mm != null ? `
-            <div class="detail-item">
-              <div class="detail-label">Высота</div>
-              <div class="detail-value">${sample.height_mm} мм</div>
-            </div>
-          ` : ''}
-
-          ${sample.weight_grams != null ? `
-            <div class="detail-item">
-              <div class="detail-label">Вес</div>
-              <div class="detail-value">${sample.weight_grams} г</div>
-            </div>
-          ` : ''}
-
-          ${sample.shape ? `
-            <div class="detail-item">
-              <div class="detail-label">Форма</div>
-              <div class="detail-value">${translateShape(sample.shape)}</div>
-            </div>
-          ` : ''}
-
-          ${sample.color ? `
-            <div class="detail-item">
-              <div class="detail-label">Цвет</div>
-              <div class="detail-value">${escapeHtml(sample.color)}</div>
-            </div>
-          ` : ''}
-
-          ${sample.batch_number ? `
-            <div class="detail-item">
-              <div class="detail-label">Партия</div>
-              <div class="detail-value">${escapeHtml(sample.batch_number)}</div>
-            </div>
-          ` : ''}
-
-          ${sample.manufacturer ? `
-            <div class="detail-item">
-              <div class="detail-label">Производитель</div>
-              <div class="detail-value">${escapeHtml(sample.manufacturer)}</div>
-            </div>
-          ` : ''}
-
-          ${sample.mix_type ? `
-            <div class="detail-item">
-              <div class="detail-label">Тип смеси</div>
-              <div class="detail-value">${escapeHtml(sample.mix_type)}</div>
-            </div>
-          ` : ''}
-
-          ${sample.recipe_number ? `
-            <div class="detail-item">
-              <div class="detail-label">Рецепт №</div>
-              <div class="detail-value">${escapeHtml(sample.recipe_number)}</div>
-            </div>
-          ` : ''}
-
-          ${sample.object_name ? `
-            <div class="detail-item" style="grid-column: 1 / -1;">
-              <div class="detail-label">Объект</div>
-              <div class="detail-value">${escapeHtml(sample.object_name)}</div>
-            </div>
-          ` : ''}
-
-          ${sample.standard_code ? `
-            <div class="detail-item">
-              <div class="detail-label">Стандарт</div>
-              <div class="detail-value">${escapeHtml(sample.standard_code)}</div>
-            </div>
-          ` : ''}
-
-          ${group ? `
-            <div class="detail-item">
-              <div class="detail-label">Группа</div>
-              <div class="detail-value">${escapeHtml(group.name)}</div>
-            </div>
-          ` : ''}
+        <div class="text-muted small">${escapeHtml(s.collection_place || '—')}</div>
+        <div class="text-muted small">Группа: ${escapeHtml(grp?.name || '—')}</div>
+        <div class="flex gap-2 mt-3">
+          <button class="btn btn-small btn-secondary" onclick="openEditModal('${s.id}')">✏️</button>
+          <button class="btn btn-small btn-danger" onclick="deleteSample('${s.id}')">🗑️</button>
         </div>
-
-        ${sample.note ? `
-          <div class="mt-3 p-2" style="background: var(--bg-secondary); border-radius: var(--radius-md);">
-            <small class="text-muted">${escapeHtml(sample.note)}</small>
-          </div>
-        ` : ''}
-      </div>
-    `;
-  });
-
-  container.innerHTML = html;
+      </div>`;
+  }).join('');
 }
 
-// === HELPERS ===
+// === МОДАЛКА ===
+window.openCreateModal = function() {
+  document.getElementById('modalTitle').textContent = 'Новый образец';
+  document.getElementById('sampleForm').reset();
+  document.getElementById('sampleId').value = '';
+  document.getElementById('sieveTbody').innerHTML = '';
+  document.getElementById('mixTbody').innerHTML = '';
+  addSieveRow();
+  addMixRow();
+  document.querySelectorAll('#sampleTabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === '1'));
+  document.querySelectorAll('#sampleModal .tab-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === '1'));
+  document.getElementById('sampleModal').classList.add('active');
+};
 
-function translateShape(shape) {
-  const shapes = {
-    'cube': 'Куб',
-    'cylinder': 'Цилиндр',
-    'prism': 'Призма',
-    'sphere': 'Сфера',
-    'irregular': 'Неправильная'
+window.openEditModal = async function(id) {
+  try {
+    const full = await api.getSampleFull(id);
+    const s = full.sample || full;
+    document.getElementById('modalTitle').textContent = 'Редактирование образца';
+    document.getElementById('sampleId').value = id;
+    document.getElementById('sampleNumber').value = s.sample_number || '';
+    document.getElementById('materialSelect').value = s.material_id || '';
+    document.getElementById('groupSelect').value = s.group_id || '';
+    document.getElementById('collectionPlace').value = s.collection_place || '';
+    document.getElementById('collectionDate').value = s.collection_date ? new Date(s.collection_date).toISOString().split('T')[0] : '';
+    document.getElementById('note').value = s.note || '';
+    document.getElementById('mixType').value = s.mix_type || '';
+    document.getElementById('recipeNumber').value = s.recipe_number || '';
+    document.getElementById('objectName').value = s.object_name || '';
+    document.getElementById('standardCode').value = s.standard_code || '';
+    document.getElementById('lengthMM').value = s.length_mm ?? '';
+    document.getElementById('widthMM').value = s.width_mm ?? '';
+    document.getElementById('heightMM').value = s.height_mm ?? '';
+    document.getElementById('weightGrams').value = s.weight_grams ?? '';
+    document.getElementById('shape').value = s.shape || '';
+    document.getElementById('color').value = s.color || '';
+    document.getElementById('batchNumber').value = s.batch_number || '';
+    document.getElementById('manufacturer').value = s.manufacturer || '';
+    document.getElementById('photoURL').value = s.photo_url || '';
+
+    // Сита
+    const sieveTbody = document.getElementById('sieveTbody');
+    sieveTbody.innerHTML = '';
+    (full.sieve_analyses || []).forEach(sa => {
+      addSieveRow(sa);
+    });
+    if (!sieveTbody.children.length) addSieveRow();
+
+    // Смеси
+    const mixTbody = document.getElementById('mixTbody');
+    mixTbody.innerHTML = '';
+    (full.mix_components || []).forEach(mc => addMixRow(mc));
+    if (!mixTbody.children.length) addMixRow();
+
+    document.getElementById('sampleModal').classList.add('active');
+  } catch (e) {
+    console.error('openEditModal error:', e);
+    showToast('Ошибка загрузки образца', true);
+  }
+};
+
+window.closeModal = function() {
+  document.getElementById('sampleModal').classList.remove('active');
+};
+
+// === СОХРАНЕНИЕ ===
+async function handleFormSubmit(e) {
+  e.preventDefault();
+  const id = document.getElementById('sampleId').value;
+  const payload = {
+    sample_number: document.getElementById('sampleNumber').value.trim(),
+    material_id: document.getElementById('materialSelect').value,
+    group_id: document.getElementById('groupSelect').value || null,
+    collection_place: document.getElementById('collectionPlace').value.trim(),
+    collection_date: document.getElementById('collectionDate').value
+      ? new Date(document.getElementById('collectionDate').value + 'T00:00:00Z').toISOString()
+      : null,
+    note: document.getElementById('note').value.trim(),
+    mix_type: document.getElementById('mixType').value.trim(),
+    recipe_number: document.getElementById('recipeNumber').value.trim(),
+    object_name: document.getElementById('objectName').value.trim(),
+    standard_code: document.getElementById('standardCode').value.trim(),
+    length_mm: numOrNull('lengthMM'),
+    width_mm: numOrNull('widthMM'),
+    height_mm: numOrNull('heightMM'),
+    weight_grams: numOrNull('weightGrams'),
+    shape: document.getElementById('shape').value,
+    color: document.getElementById('color').value.trim(),
+    batch_number: document.getElementById('batchNumber').value.trim(),
+    manufacturer: document.getElementById('manufacturer').value.trim(),
+    photo_url: document.getElementById('photoURL').value.trim(),
+    sieve_analyses: collectSieveAnalyses(),
+    mix_components: collectMixComponents()
   };
-  return shapes[shape] || shape;
+
+  if (!payload.sample_number || !payload.material_id) {
+    showToast('Заполните номер и материал', true);
+    return;
+  }
+
+  try {
+    if (id) await api.updateSample(id, payload);
+    else await api.createSample(payload);
+    showToast(id ? 'Образец обновлён' : 'Образец создан');
+    closeModal();
+    loadSamples();
+  } catch (e) {
+    console.error('Save sample error:', e);
+    showToast('Ошибка сохранения: ' + e.message, true);
+  }
 }
 
-function escapeHtml(text) {
-  if (text === null || text === undefined) return '';
-  const div = document.createElement('div');
-  div.textContent = String(text);
-  return div.innerHTML;
-}
-
-// === DYNAMIC TABLE: SIEVE ===
-
-window.addSieveRow = function () {
+// === ДИНАМИЧЕСКИЕ СТРОКИ ===
+window.addSieveRow = function(data = {}) {
   const tbody = document.getElementById('sieveTbody');
   if (!tbody) return;
-  sieveRowCounter++;
   const tr = document.createElement('tr');
   tr.innerHTML = `
-    <td><input type="number" step="0.01" class="sieve-size" placeholder="22.4"></td>
-    <td><input type="number" step="0.01" class="sieve-passing" placeholder="100"></td>
-    <td><input type="number" step="0.01" class="sieve-retained" placeholder=""></td>
-    <td><button type="button" class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()">✕</button></td>
+    <td><input type="number" step="0.01" class="sieve-size" value="${data.sieve_size_mm ?? ''}"></td>
+    <td><input type="number" step="0.01" class="sieve-passing" value="${data.passing_pct ?? ''}"></td>
+    <td><input type="number" step="0.01" class="sieve-retained" value="${data.retained_pct ?? ''}"></td>
+    <td><button type="button" class="btn btn-small btn-danger" onclick="this.closest('tr').remove()">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+};
+
+window.addMixRow = function(data = {}) {
+  const tbody = document.getElementById('mixTbody');
+  if (!tbody) return;
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text" class="mix-name" value="${escapeAttr(data.material_name || '')}"></td>
+    <td><input type="number" step="0.01" class="mix-content" value="${data.content_pct ?? ''}"></td>
+    <td><input type="number" step="0.01" class="mix-content100" value="${data.content_pct_100 ?? ''}"></td>
+    <td><input type="number" step="0.01" class="mix-dosage" value="${data.dosage_per_1000g ?? ''}"></td>
+    <td><input type="checkbox" class="mix-is-additive" ${data.is_additive ? 'checked' : ''}></td>
+    <td><input type="text" class="mix-additive-type" value="${escapeAttr(data.additive_type || '')}"></td>
+    <td><input type="text" class="mix-additive-name" value="${escapeAttr(data.additive_name || '')}"></td>
+    <td><input type="number" step="0.01" class="mix-additive-pct" value="${data.additive_pct_in_binder ?? ''}"></td>
+    <td><button type="button" class="btn btn-small btn-danger" onclick="this.closest('tr').remove()">✕</button></td>
   `;
   tbody.appendChild(tr);
 };
 
 function collectSieveAnalyses() {
-  const tbody = document.getElementById('sieveTbody');
-  if (!tbody) return [];
   const rows = [];
-  tbody.querySelectorAll('tr').forEach((tr, idx) => {
+  document.querySelectorAll('#sieveTbody tr').forEach((tr, idx) => {
     const size = parseFloat(tr.querySelector('.sieve-size')?.value);
     const passing = parseFloat(tr.querySelector('.sieve-passing')?.value);
-    const retainedRaw = tr.querySelector('.sieve-retained')?.value;
     if (isNaN(size) || isNaN(passing)) return;
+    const retained = tr.querySelector('.sieve-retained')?.value;
     rows.push({
       sieve_size_mm: size,
       passing_pct: passing,
-      retained_pct: retainedRaw !== '' ? parseFloat(retainedRaw) : null,
+      retained_pct: retained !== '' ? parseFloat(retained) : null,
       sort_order: idx
     });
   });
   return rows;
 }
 
-function renderSieveRows(items) {
-  const tbody = document.getElementById('sieveTbody');
-  if (!tbody) return;
-  tbody.innerHTML = '';
-  sieveRowCounter = 0;
-  (items || []).forEach(item => {
-    window.addSieveRow();
-    const tr = tbody.lastElementChild;
-    if (!tr) return;
-    tr.querySelector('.sieve-size').value = item.sieve_size_mm ?? '';
-    tr.querySelector('.sieve-passing').value = item.passing_pct ?? '';
-    tr.querySelector('.sieve-retained').value = item.retained_pct ?? '';
-  });
-}
-
-// === DYNAMIC TABLE: MIX ===
-
-window.addMixRow = function () {
-  const tbody = document.getElementById('mixTbody');
-  if (!tbody) return;
-  mixRowCounter++;
-  const tr = document.createElement('tr');
-  tr.innerHTML = `
-    <td><input type="text" class="mix-name" placeholder="Щебень фр. 8-16"></td>
-    <td><input type="number" step="0.01" class="mix-content" placeholder="37.0"></td>
-    <td><input type="number" step="0.01" class="mix-content100" placeholder="34.98"></td>
-    <td><input type="number" step="0.01" class="mix-dosage" placeholder="350"></td>
-    <td><input type="checkbox" class="mix-is-additive"></td>
-    <td><input type="text" class="mix-additive-type" placeholder="ПАВ"></td>
-    <td><input type="text" class="mix-additive-name" placeholder="ДАД-1С"></td>
-    <td><input type="number" step="0.01" class="mix-additive-pct" placeholder="0.8"></td>
-    <td><button type="button" class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()">✕</button></td>
-  `;
-  tbody.appendChild(tr);
-};
-
 function collectMixComponents() {
-  const tbody = document.getElementById('mixTbody');
-  if (!tbody) return [];
   const rows = [];
-  tbody.querySelectorAll('tr').forEach((tr, idx) => {
+  document.querySelectorAll('#mixTbody tr').forEach((tr, idx) => {
     const name = tr.querySelector('.mix-name')?.value.trim();
     if (!name) return;
-    const num = sel => {
-      const v = tr.querySelector(sel)?.value;
-      return v !== '' && v != null ? parseFloat(v) : null;
-    };
-    const isAdditive = tr.querySelector('.mix-is-additive')?.checked || false;
+    const num = s => { const v = tr.querySelector(s)?.value; return v !== '' ? parseFloat(v) : null; };
     rows.push({
-      material_id: null,
       material_name: name,
       content_pct: num('.mix-content'),
       content_pct_100: num('.mix-content100'),
       dosage_per_1000g: num('.mix-dosage'),
-      is_additive: isAdditive,
+      is_additive: !!tr.querySelector('.mix-is-additive')?.checked,
       additive_type: tr.querySelector('.mix-additive-type')?.value.trim() || '',
       additive_name: tr.querySelector('.mix-additive-name')?.value.trim() || '',
       additive_pct_in_binder: num('.mix-additive-pct'),
@@ -396,219 +300,40 @@ function collectMixComponents() {
   return rows;
 }
 
-function renderMixRows(items) {
-  const tbody = document.getElementById('mixTbody');
-  if (!tbody) return;
-  tbody.innerHTML = '';
-  mixRowCounter = 0;
-  (items || []).forEach(item => {
-    window.addMixRow();
-    const tr = tbody.lastElementChild;
-    if (!tr) return;
-    tr.querySelector('.mix-name').value = item.material_name || '';
-    tr.querySelector('.mix-content').value = item.content_pct ?? '';
-    tr.querySelector('.mix-content100').value = item.content_pct_100 ?? '';
-    tr.querySelector('.mix-dosage').value = item.dosage_per_1000g ?? '';
-    tr.querySelector('.mix-is-additive').checked = !!item.is_additive;
-    tr.querySelector('.mix-additive-type').value = item.additive_type || '';
-    tr.querySelector('.mix-additive-name').value = item.additive_name || '';
-    tr.querySelector('.mix-additive-pct').value = item.additive_pct_in_binder ?? '';
-  });
-}
-
-// === MODAL ===
-
-window.openCreateModal = function () {
-  document.getElementById('modalTitle').textContent = 'Новый образец';
-  document.getElementById('sampleForm').reset();
-  document.getElementById('sampleId').value = '';
-
-  // Очистка коллекций
-  const s = document.getElementById('sieveTbody'); if (s) s.innerHTML = '';
-  const m = document.getElementById('mixTbody');   if (m) m.innerHTML = '';
-  sieveRowCounter = 0;
-  mixRowCounter = 0;
-
-  // Сброс новых полей (на случай, если form.reset не всё подхватил)
-  ['mixType', 'recipeNumber', 'objectName', 'standardCode'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  });
-
-  document.getElementById('sampleModal').classList.add('active');
-};
-
-window.closeModal = function () {
-  document.getElementById('sampleModal').classList.remove('active');
-};
-
-window.editSample = async function (id) {
-  try {
-    const full = await api.getSampleFull(id);
-    const sample = full.sample || {};
-    if (!sample.id) {
-      showToast('Образец не найден', true);
-      return;
-    }
-
-    document.getElementById('modalTitle').textContent = 'Редактирование образца';
-    document.getElementById('sampleId').value = sample.id;
-    document.getElementById('sampleNumber').value = sample.sample_number || '';
-    document.getElementById('materialSelect').value = sample.material_id || '';
-    document.getElementById('groupSelect').value = sample.group_id || '';
-    document.getElementById('collectionPlace').value = sample.collection_place || '';
-
-    if (sample.collection_date) {
-      const date = new Date(sample.collection_date);
-      document.getElementById('collectionDate').value = date.toISOString().split('T')[0];
-    } else {
-      document.getElementById('collectionDate').value = '';
-    }
-
-    document.getElementById('lengthMM').value = sample.length_mm ?? '';
-    document.getElementById('widthMM').value = sample.width_mm ?? '';
-    document.getElementById('heightMM').value = sample.height_mm ?? '';
-    document.getElementById('weightGrams').value = sample.weight_grams ?? '';
-    document.getElementById('shape').value = sample.shape || '';
-    document.getElementById('color').value = sample.color || '';
-    document.getElementById('batchNumber').value = sample.batch_number || '';
-    document.getElementById('manufacturer').value = sample.manufacturer || '';
-    document.getElementById('photoURL').value = sample.photo_url || '';
-    document.getElementById('note').value = sample.note || '';
-
-    // 🔹 Новые поля: смесь / рецепт / объект / стандарт
-    document.getElementById('mixType').value = sample.mix_type || '';
-    document.getElementById('recipeNumber').value = sample.recipe_number || '';
-    document.getElementById('objectName').value = sample.object_name || '';
-    document.getElementById('standardCode').value = sample.standard_code || '';
-
-    // 🔹 Коллекции
-    renderSieveRows(full.sieve_analyses || []);
-    renderMixRows(full.mix_components || []);
-
-    document.getElementById('sampleModal').classList.add('active');
-  } catch (err) {
-    console.error('Failed to load sample:', err);
-    showToast('Не удалось загрузить данные образца', true);
-  }
-};
-
-// === FORM SUBMIT ===
-
-async function handleFormSubmit(e) {
-  e.preventDefault();
-
-  const sampleId = document.getElementById('sampleId').value;
-  const sampleNumber = document.getElementById('sampleNumber').value.trim();
-  const materialId = document.getElementById('materialSelect').value;
-  const groupId = document.getElementById('groupSelect').value;
-
-  if (!sampleNumber || !materialId) {
-    showToast('Заполните обязательные поля', true);
-    return;
-  }
-
-  const collectionDateVal = document.getElementById('collectionDate').value;
-  const collectionDate = collectionDateVal ? new Date(collectionDateVal + 'T00:00:00Z').toISOString() : null;
-
-  const lengthMM = document.getElementById('lengthMM').value ? parseFloat(document.getElementById('lengthMM').value) : null;
-  const widthMM = document.getElementById('widthMM').value ? parseFloat(document.getElementById('widthMM').value) : null;
-  const heightMM = document.getElementById('heightMM').value ? parseFloat(document.getElementById('heightMM').value) : null;
-  const weightGrams = document.getElementById('weightGrams').value ? parseFloat(document.getElementById('weightGrams').value) : null;
-
-  const payload = {
-    sample_number: sampleNumber,
-    material_id: materialId,
-    collection_place: document.getElementById('collectionPlace').value.trim(),
-    collection_date: collectionDate,
-    group_id: groupId || null,
-
-    // 🔹 Новые поля
-    mix_type: document.getElementById('mixType').value.trim(),
-    recipe_number: document.getElementById('recipeNumber').value.trim(),
-    object_name: document.getElementById('objectName').value.trim(),
-    standard_code: document.getElementById('standardCode').value.trim(),
-
-    // Расширенные поля
-    length_mm: lengthMM,
-    width_mm: widthMM,
-    height_mm: heightMM,
-    weight_grams: weightGrams,
-    shape: document.getElementById('shape').value,
-    color: document.getElementById('color').value.trim(),
-    batch_number: document.getElementById('batchNumber').value.trim(),
-    manufacturer: document.getElementById('manufacturer').value.trim(),
-    photo_url: document.getElementById('photoURL').value.trim(),
-    note: document.getElementById('note').value.trim(),
-
-    // 🔹 Коллекции
-    sieve_analyses: collectSieveAnalyses(),
-    mix_components: collectMixComponents()
-  };
-
-  try {
-    const btn = e.target.querySelector('button[type="submit"]');
-    setLoading(btn, true);
-
-    if (sampleId) {
-      // Обновление
-      await api.updateSample(sampleId, payload);
-      showToast('Образец успешно обновлен');
-    } else {
-      // Создание: group_id обязателен на бэке для CreateSample
-      if (!groupId) {
-        showToast('Выберите группу для образца', true);
-        setLoading(btn, false);
-        return;
-      }
-      await api.createSample({ ...payload, group_id: groupId });
-      showToast('Образец успешно создан');
-    }
-
-    closeModal();
-    await loadSamples();
-  } catch (err) {
-    console.error('Save error:', err);
-    showToast('Ошибка сохранения: ' + (err.message || 'Неизвестная ошибка'), true);
-  } finally {
-    const btn = e.target.querySelector('button[type="submit"]');
-    setLoading(btn, false);
-  }
-}
-
-// === DELETE ===
-
-window.deleteSample = async function (id) {
-  if (!confirm('Вы уверены, что хотите удалить этот образец?')) {
-    return;
-  }
-
-  try {
-    await api.deleteSample(id);
-    showToast('Образец успешно удален');
-    await loadSamples();
-  } catch (err) {
-    console.error('Delete error:', err);
-    showToast('Ошибка удаления: ' + (err.message || 'Неизвестная ошибка'), true);
-  }
-};
-
-// === FILTERS ===
-
-window.applyFilters = function () {
-  const groupFilter = document.getElementById('filterGroup').value;
-  const materialFilter = document.getElementById('filterMaterial').value;
-  loadSamples(groupFilter, materialFilter);
-};
-
-window.resetFilters = function () {
+// === ФИЛЬТРЫ ===
+window.applyFilters = function() { loadSamples(); };
+window.resetFilters = function() {
   document.getElementById('filterGroup').value = '';
   document.getElementById('filterMaterial').value = '';
   loadSamples();
 };
 
-// === GLOBAL EXPORTS ===
+// === УДАЛЕНИЕ ===
+window.deleteSample = async function(id) {
+  if (!confirm('Удалить образец?')) return;
+  try {
+    await api.deleteSample(id);
+    showToast('Образец удалён');
+    loadSamples();
+  } catch (e) {
+    console.error('deleteSample error:', e);
+    showToast('Ошибка удаления', true);
+  }
+};
 
-window.loadMaterials = loadMaterials;
-window.loadGroups = loadGroups;
-window.loadSamples = loadSamples;
+// === УТИЛИТЫ ===
+function numOrNull(id) {
+  const v = document.getElementById(id)?.value;
+  return v ? parseFloat(v) : null;
+}
+
+function escapeHtml(text) {
+  if (!text) return '';
+  const d = document.createElement('div');
+  d.textContent = text;
+  return d.innerHTML;
+}
+
+function escapeAttr(text) {
+  return String(text).replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}

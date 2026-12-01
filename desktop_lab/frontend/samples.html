@@ -3,465 +3,181 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Образцы - ЛабСистема</title>
+  <title>Образцы — ЛабСистема</title>
   <link rel="stylesheet" href="css/style.css">
-  <script src="js/theme.js" defer></script>
-  <style>
-    .user-info {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 14px 18px;
-      border-top: 1px solid var(--sidebar-border);
-      margin-top: auto;
-    }
-    .user-avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font-weight: 700;
-      font-size: 14px;
-    }
-    .user-details {
-      flex: 1;
-      min-width: 0;
-    }
-    .user-name {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--sidebar-text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .user-role {
-      font-size: 11px;
-      color: rgba(255, 255, 255, 0.7);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-    .logout-btn {
-      background: rgba(239, 68, 68, 0.2);
-      color: #fca5a5;
-      border: none;
-      padding: 8px 12px;
-      border-radius: var(--radius-md);
-      cursor: pointer;
-      transition: var(--transition);
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .logout-btn:hover {
-      background: rgba(239, 68, 68, 0.3);
-      color: #fef2f2;
-    }
-    .sample-photo-preview {
-      width: 100px;
-      height: 100px;
-      object-fit: cover;
-      border-radius: var(--radius-md);
-      border: 2px solid var(--border);
-    }
-    .sample-card {
-      background: var(--card-bg);
-      border-radius: var(--radius-lg);
-      padding: 20px;
-      box-shadow: var(--shadow-sm);
-      transition: var(--transition);
-    }
-    .sample-card:hover {
-      box-shadow: var(--shadow-md);
-    }
-    .sample-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-    }
-    .sample-number {
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--text-primary);
-    }
-    .sample-actions {
-      display: flex;
-      gap: 8px;
-    }
-    .btn-sm {
-      padding: 6px 12px;
-      font-size: 13px;
-    }
-    .sample-details-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 12px;
-      margin-top: 16px;
-    }
-    .detail-item {
-      background: var(--bg-secondary);
-      padding: 12px;
-      border-radius: var(--radius-md);
-    }
-    .detail-label {
-      font-size: 11px;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin-bottom: 4px;
-    }
-    .detail-value {
-      font-size: 14px;
-      color: var(--text-primary);
-      font-weight: 600;
-    }
-    .modal-overlay {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0, 0, 0, 0.5);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 1000;
-    }
-    .modal-overlay.active {
-      display: flex;
-    }
-    .modal-content {
-      background: var(--card-bg);
-      border-radius: var(--radius-lg);
-      padding: 24px;
-      max-width: 600px;
-      width: 90%;
-      max-height: 90vh;
-      overflow-y: auto;
-    }
-    .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-    }
-    .modal-title {
-      font-size: 20px;
-      font-weight: 700;
-      color: var(--text-primary);
-    }
-    .close-modal {
-      background: none;
-      border: none;
-      font-size: 24px;
-      cursor: pointer;
-      color: var(--text-muted);
-    }
-    .form-group {
-      margin-bottom: 16px;
-    }
-    .form-group label {
-      display: block;
-      margin-bottom: 6px;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-    .form-group input,
-    .form-group select,
-    .form-group textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      background: var(--card-bg);
-      color: var(--text-primary);
-      font-size: 14px;
-    }
-  </style>
 </head>
 <body>
-  <div class="app">
-    <!-- SIDEBAR -->
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <h1>🧪 ЛабСистема</h1>
-        <p>Лабораторная система</p>
-      </div>
-      <nav>
-        <ul class="nav">
-          <li class="nav-item" data-requires-role="technician,engineer,admin"><a href="/protocol-create.html" class="nav-link">📝 Новый протокол</a></li>
-          <li class="nav-item"><a href="/protocols.html" class="nav-link">📋 Протоколы</a></li>
-          <li class="nav-item" data-requires-role="technician,engineer,admin"><a href="/groups.html" class="nav-link">🗂️ Группы</a></li>
-          <li class="nav-item" data-requires-role="technician,engineer,admin"><a href="/samples.html" class="nav-link active">🧫 Образцы</a></li>
-          <li class="nav-item" style="margin-top: auto; border-top: 1px solid var(--sidebar-border); padding-top: 10px;">
-            <a href="/settings.html" class="nav-link">⚙️ Настройки</a>
-          </li>
-          <li class="nav-item" style="margin-top: 16px; border-top: 1px solid var(--sidebar-border); padding-top: 10px;">
-            <button id="theme-toggle" onclick="toggleTheme()" class="nav-link" style="background:none;border:none;color:inherit;cursor:pointer;width:100%;" title="Переключить тему">🌙</button>
-          </li>
-        </ul>
-        <!-- Информация о пользователе -->
-        <div class="user-info">
-          <div class="user-avatar" id="userAvatar">?</div>
-          <div class="user-details">
-            <div class="user-name" id="userName">Гость</div>
-            <div class="user-role" id="userRole">—</div>
-          </div>
-          <button class="logout-btn" onclick="logout()" title="Выйти">🚪</button>
-        </div>
-      </nav>
-    </aside>
+  <div id="app-layout"></div>
 
-    <!-- MAIN -->
-    <main class="main">
-      <header class="page-header">
-        <h2 class="page-title">🧫 Образцы</h2>
-        <button class="btn btn-primary" onclick="openCreateModal()">+ Новый образец</button>
-      </header>
-
-      <!-- Фильтры -->
-      <div class="card mb-4">
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>Группа</label>
-            <select id="filterGroup">
-              <option value="">Все группы</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Материал</label>
-            <select id="filterMaterial">
-              <option value="">Все материалы</option>
-            </select>
-          </div>
+  <template id="page-template">
+    <div class="card" style="margin-bottom: 16px;">
+      <div class="form-row-3">
+        <div class="form-group">
+          <label>Группа</label>
+          <select id="filterGroup"><option value="">Все группы</option></select>
         </div>
-        <div class="flex gap-2" style="margin-top: 16px;">
-          <button class="btn btn-secondary" onclick="applyFilters()">🔍 Применить фильтры</button>
-          <button class="btn btn-secondary" onclick="resetFilters()">🔄 Сбросить</button>
+        <div class="form-group">
+          <label>Материал</label>
+          <select id="filterMaterial"><option value="">Все материалы</option></select>
+        </div>
+        <div class="form-group" style="display: flex; align-items: flex-end; gap: 8px;">
+          <button class="btn btn-secondary" onclick="applyFilters()">🔍 Применить</button>
+          <button class="btn btn-secondary" onclick="resetFilters()">Сбросить</button>
         </div>
       </div>
+    </div>
 
-      <!-- Список образцов -->
-      <div id="samplesContainer" class="grid" style="grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 20px;">
-        <!-- Карточки образцов будут загружены здесь -->
-      </div>
-    </main>
-  </div>
+    <div id="samplesContainer" class="grid" style="grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px;">
+      <div class="text-muted">Загрузка...</div>
+    </div>
+  </template>
 
-  <!-- Модальное окно создания/редактирования образца -->
-  <div class="modal-overlay" id="sampleModal">
-    <div class="modal-content">
+  <!-- Модалка образца -->
+  <div class="modal" id="sampleModal">
+    <div class="modal-content modal-lg">
       <div class="modal-header">
-        <h3 class="modal-title" id="modalTitle">Новый образец</h3>
-        <button class="close-modal" onclick="closeModal()">&times;</button>
+        <h3 id="modalTitle">Новый образец</h3>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
       </div>
-      
-      <form id="sampleForm">
-        <input type="hidden" id="sampleId">
-        
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>Номер образца <span class="required">*</span></label>
-            <input type="text" id="sampleNumber" required placeholder="П-001">
-          </div>
-          <div class="form-group">
-            <label>Материал <span class="required">*</span></label>
-            <select id="materialSelect" required>
-              <option value="">-- Выберите материал --</option>
-            </select>
-          </div>
+      <div class="modal-body">
+        <div class="tabs" id="sampleTabs">
+          <button type="button" class="tab active" data-tab="1">Основное</button>
+          <button type="button" class="tab" data-tab="2">Смесь и состав</button>
+          <button type="button" class="tab" data-tab="3">Размеры и фото</button>
         </div>
-        
-        <div class="form-row-2" style="margin-top: 16px;">
-          <div class="form-group">
-            <label>Группа</label>
-            <select id="groupSelect">
-              <option value="">-- Без группы --</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Место отбора</label>
-            <input type="text" id="collectionPlace" placeholder="Объект №5">
-          </div>
-        </div>
-        
-        <div class="form-row-2" style="margin-top: 16px;">
-          <div class="form-group">
-            <label>Дата отбора</label>
-            <input type="date" id="collectionDate">
-          </div>
-          <div class="form-group">
-            <label>Заметка</label>
-            <input type="text" id="note" placeholder="Примечание...">
-          </div>
-        </div>
-        
-        <h4 style="font-size: 14px; font-weight: 600; margin: 20px 0 12px; color: var(--text-muted);">📐 Параметры образца</h4>
-        
-        <div class="form-row-4">
-                  <!-- 🔹 Смесь / рецепт / объект / стандарт -->
-        <h4 style="font-size: 14px; font-weight: 600; margin: 20px 0 12px; color: var(--text-muted);">🏗️ Смесь и рецепт</h4>
+        <form id="sampleForm">
+          <input type="hidden" id="sampleId">
 
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>Тип смеси</label>
-            <input type="text" id="mixType" placeholder="А16 Вл">
+          <div class="tab-pane active" data-pane="1">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Номер образца <span class="required">*</span></label>
+                <input type="text" id="sampleNumber" required>
+              </div>
+              <div class="form-group">
+                <label>Материал <span class="required">*</span></label>
+                <select id="materialSelect" required><option value="">--</option></select>
+              </div>
+              <div class="form-group">
+                <label>Группа</label>
+                <select id="groupSelect"><option value="">-- Без группы --</option></select>
+              </div>
+              <div class="form-group">
+                <label>Место отбора</label>
+                <input type="text" id="collectionPlace">
+              </div>
+              <div class="form-group">
+                <label>Дата отбора</label>
+                <input type="date" id="collectionDate">
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 16px;">
+              <label>Заметка</label>
+              <textarea id="note" rows="2"></textarea>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Номер рецепта</label>
-            <input type="text" id="recipeNumber" placeholder="27">
-          </div>
-        </div>
 
-        <div class="form-group" style="margin-top: 16px;">
-          <label>Объект / участок</label>
-          <input type="text" id="objectName" placeholder="Ремонт а/д по ул. Калинина...">
-        </div>
+          <div class="tab-pane" data-pane="2">
+            <div class="form-row-2">
+              <div class="form-group"><label>Тип смеси</label><input type="text" id="mixType" placeholder="А16 Вл"></div>
+              <div class="form-group"><label>Номер рецепта</label><input type="text" id="recipeNumber" placeholder="27"></div>
+            </div>
+            <div class="form-row-2" style="margin-top: 16px;">
+              <div class="form-group"><label>Объект / участок</label><input type="text" id="objectName"></div>
+              <div class="form-group"><label>Стандарт (код)</label><input type="text" id="standardCode"></div>
+            </div>
 
-        <div class="form-group" style="margin-top: 16px;">
-          <label>Стандарт (код)</label>
-          <input type="text" id="standardCode" placeholder="ГОСТ Р 58406.2-2020">
-        </div>
+            <h4 class="card-section-title" style="margin-top: 20px;">📊 Зерновой состав</h4>
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-muted small">Ситовой анализ</span>
+              <button type="button" class="btn btn-secondary btn-small" onclick="addSieveRow()">+ Сито</button>
+            </div>
+            <div class="table-wrap">
+              <table class="table-compact">
+                <thead><tr><th>Сито, мм</th><th>Проход, %</th><th>Остаток, %</th><th></th></tr></thead>
+                <tbody id="sieveTbody"></tbody>
+              </table>
+            </div>
 
-        <!-- 🔹 Зерновой состав -->
-        <div style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px;">
-          <div class="flex justify-between items-center" style="margin-bottom: 8px;">
-            <h4 style="font-size: 14px; font-weight: 600; color: var(--text-muted); margin: 0;">📊 Зерновой состав</h4>
-            <button type="button" class="btn btn-secondary btn-small" onclick="addSieveRow()">+ Сито</button>
+            <h4 class="card-section-title" style="margin-top: 20px;">🧱 Состав смеси</h4>
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-muted small">Компоненты рецепта</span>
+              <button type="button" class="btn btn-secondary btn-small" onclick="addMixRow()">+ Компонент</button>
+            </div>
+            <div class="table-wrap">
+              <table class="table-compact">
+                <thead>
+                  <tr><th>Наименование</th><th>%, сверх 100</th><th>%, в 100</th><th>Дозировка</th><th>Аддитив</th><th>Тип</th><th>Название</th><th>% в битуме</th><th></th></tr>
+                </thead>
+                <tbody id="mixTbody"></tbody>
+              </table>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table id="sieveTable">
-              <thead><tr><th>Сито, мм</th><th>Проход, %</th><th>Остаток, %</th><th></th></tr></thead>
-              <tbody id="sieveTbody"></tbody>
-            </table>
-          </div>
-        </div>
 
-        <!-- 🔹 Состав смеси -->
-        <div style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px;">
-          <div class="flex justify-between items-center" style="margin-bottom: 8px;">
-            <h4 style="font-size: 14px; font-weight: 600; color: var(--text-muted); margin: 0;">🧱 Состав смеси</h4>
-            <button type="button" class="btn btn-secondary btn-small" onclick="addMixRow()">+ Компонент</button>
+          <div class="tab-pane" data-pane="3">
+            <div class="form-row-4">
+              <div class="form-group"><label>Длина, мм</label><input type="number" step="0.01" id="lengthMM"></div>
+              <div class="form-group"><label>Ширина, мм</label><input type="number" step="0.01" id="widthMM"></div>
+              <div class="form-group"><label>Высота, мм</label><input type="number" step="0.01" id="heightMM"></div>
+              <div class="form-group"><label>Вес, г</label><input type="number" step="0.01" id="weightGrams"></div>
+            </div>
+            <div class="form-row-2" style="margin-top: 16px;">
+              <div class="form-group">
+                <label>Форма</label>
+                <select id="shape">
+                  <option value="">—</option>
+                  <option value="cube">Куб</option>
+                  <option value="cylinder">Цилиндр</option>
+                  <option value="prism">Призма</option>
+                  <option value="sphere">Сфера</option>
+                  <option value="irregular">Неправильная</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Цвет</label><input type="text" id="color"></div>
+              <div class="form-group"><label>Партия</label><input type="text" id="batchNumber"></div>
+              <div class="form-group"><label>Производитель</label><input type="text" id="manufacturer"></div>
+            </div>
+            <div class="form-group" style="margin-top: 16px;">
+              <label>URL фото</label>
+              <input type="url" id="photoURL">
+            </div>
           </div>
-          <div class="table-wrap">
-            <table id="mixTable">
-              <thead><tr><th>Наименование</th><th>%, сверх 100</th><th>%, в 100</th><th>Дозировка / 1000 кг</th><th>Аддитив</th><th>Тип</th><th>Название</th><th>% в битуме</th><th></th></tr></thead>
-              <tbody id="mixTbody"></tbody>
-            </table>
-          </div>
-        </div>
-          <div class="form-group">
-            <label>Длина (мм)</label>
-            <input type="number" step="0.01" id="lengthMM" placeholder="0.00">
-          </div>
-          <div class="form-group">
-            <label>Ширина (мм)</label>
-            <input type="number" step="0.01" id="widthMM" placeholder="0.00">
-          </div>
-          <div class="form-group">
-            <label>Высота (мм)</label>
-            <input type="number" step="0.01" id="heightMM" placeholder="0.00">
-          </div>
-          <div class="form-group">
-            <label>Вес (г)</label>
-            <input type="number" step="0.01" id="weightGrams" placeholder="0.00">
-          </div>
-        </div>
-        
-        <div class="form-row-4" style="margin-top: 16px;">
-          <div class="form-group">
-            <label>Форма</label>
-            <select id="shape">
-              <option value="">-- Выберите форму --</option>
-              <option value="cube">Куб</option>
-              <option value="cylinder">Цилиндр</option>
-              <option value="prism">Призма</option>
-              <option value="sphere">Сфера</option>
-              <option value="irregular">Неправильная</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Цвет</label>
-            <input type="text" id="color" placeholder="Серый">
-          </div>
-          <div class="form-group">
-            <label>Номер партии</label>
-            <input type="text" id="batchNumber" placeholder="BATCH-001">
-          </div>
-          <div class="form-group">
-            <label>Производитель</label>
-            <input type="text" id="manufacturer" placeholder="ООО Пример">
-          </div>
-        </div>
-        
-        <div class="form-group" style="margin-top: 16px;">
-          <label>URL фотографии</label>
-          <input type="url" id="photoURL" placeholder="https://example.com/photo.jpg">
-        </div>
-        
-        <div class="form-group" style="margin-top: 16px;">
-          <label>Заметка</label>
-          <textarea id="note" rows="3" placeholder="Дополнительная информация..."></textarea>
-        </div>
-        
-        <div class="flex justify-between mt-4">
-          <button type="button" class="btn btn-secondary" onclick="closeModal()">Отмена</button>
-          <button type="submit" class="btn btn-primary">💾 Сохранить</button>
-        </div>
-      </form>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Отмена</button>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('sampleForm').requestSubmit()">💾 Сохранить</button>
+      </div>
     </div>
   </div>
 
-  <!-- Scripts -->
   <script type="module">
+    import { mountLayout } from './js/layout.js';
     import { auth } from './js/auth.js';
-    
-    document.addEventListener('DOMContentLoaded', async () => {
-      const isValid = await auth.init();
-      
-      if (!isValid) {
-        window.location.href = '/login.html';
-        return;
-      }
-      
-      const role = auth.getRole();
-      if (role === 'client') {
-        // Клиенты могут только просматривать образцы
-        const createBtn = document.querySelector('button[onclick="openCreateModal()"]');
-        if (createBtn) createBtn.style.display = 'none';
-      }
-      
-      const userInfo = auth.getUserInfo();
-      if (userInfo) {
-        const userNameEl = document.getElementById('userName');
-        const userRoleEl = document.getElementById('userRole');
-        const userAvatarEl = document.getElementById('userAvatar');
-        
-        if (userNameEl) userNameEl.textContent = userInfo.name || userInfo.email;
-        if (userRoleEl) userRoleEl.textContent = auth.getRoleDisplayName(userInfo.role);
-        if (userAvatarEl) {
-          const initial = (userInfo.name || userInfo.email || '?')[0].toUpperCase();
-          userAvatarEl.textContent = initial;
-        }
-      }
-      
-      await loadMaterials();
-      await loadGroups();
-      await loadSamples();
+
+    mountLayout({
+      activePath: '/samples.html',
+      pageTitle: '🧫 Образцы',
+      pageActions: `<button class="btn btn-primary" onclick="openCreateModal()">+ Новый образец</button>`
     });
-    
-    window.logout = async () => {
-      await auth.logout();
-    };
+
+    const tpl = document.getElementById('page-template');
+    document.getElementById('page-content').appendChild(tpl.content.cloneNode(true));
+
+    // Табы в модалке
+    document.querySelectorAll('#sampleTabs .tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const n = tab.dataset.tab;
+        document.querySelectorAll('#sampleTabs .tab').forEach(t => t.classList.toggle('active', t === tab));
+        document.querySelectorAll('#sampleModal .tab-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === n));
+      });
+    });
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      if (!(await auth.init())) return;
+    });
+
+    import('./js/samples.js?v=2');
   </script>
-  <script type="module" src="js/api.js"></script>
-  <script type="module" src="js/utils.js"></script>
-  <script type="module" src="js/navigation.js"></script>
-  <script type="module" src="js/samples.js"></script>
 </body>
 </html>
