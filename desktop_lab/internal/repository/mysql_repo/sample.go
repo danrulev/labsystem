@@ -3,9 +3,10 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
 	"fmt"
 	"time"
+
+	"desktop_lab/internal/models"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -30,7 +31,8 @@ const sampleColumns = `id, group_id, material_id, sample_number, collection_plac
 
 // CreateWithChildren — атомарно создаёт пробу + ситовой анализ + состав смеси.
 func (r *SampleRepo) Create(ctx context.Context, full models.SampleFull) error {
-	log := logQuery(ctx, r.log, "INSERT (TX)", "samples + sieve_analyses + mix_components",
+	log := logQuery(
+		ctx, r.log, "INSERT (TX)", "samples + sieve_analyses + mix_components",
 		zap.String("sample_id", full.Sample.ID),
 		zap.Int("sieve_count", len(full.SieveAnalyses)),
 		zap.Int("mix_count", len(full.MixComponents)),
@@ -58,7 +60,8 @@ func (r *SampleRepo) Create(ctx context.Context, full models.SampleFull) error {
 		}
 	}()
 
-	_, err = tx.ExecContext(ctx,
+	_, err = tx.ExecContext(
+		ctx,
 		`INSERT INTO samples (id, group_id, material_id, sample_number, collection_place, collection_date,
 		                      context_params, note, photo_url, length_mm, width_mm, height_mm, shape,
 		                      weight_grams, color, batch_number, manufacturer,
@@ -116,7 +119,8 @@ func (r *SampleRepo) GetByID(ctx context.Context, id string) (models.Sample, err
 	var lengthMM, widthMM, heightMM, weightGrams sql.NullFloat64
 	var mixType, recipeNumber, objectName, standardCode sql.NullString
 
-	err := r.db.QueryRowContext(ctx,
+	err := r.db.QueryRowContext(
+		ctx,
 		`SELECT `+sampleColumns+` FROM samples WHERE id = ?`, id,
 	).Scan(&s.ID, &s.GroupID, &s.MaterialID, &s.SampleNumber, &s.CollectionPlace, &collDateStr,
 		&rawJSON, &s.Note, &photoURL, &lengthMM, &widthMM, &heightMM, &shape,
@@ -279,6 +283,99 @@ func (r *SampleRepo) GetByGroupID(ctx context.Context, groupID string) ([]models
 	return samples, nil
 }
 
+func (r *SampleRepo) GetList(ctx context.Context, groupID string) ([]models.Sample, error) {
+	log := logQuery(ctx, r.log, "SELECT", "samples", zap.String("group_id", groupID))
+	log.Debug("fetching samples for group")
+
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+sampleColumns+` FROM samples WHERE group_id = ?`, groupID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get samples by group id: %w", err)
+	}
+	defer rows.Close()
+
+	var samples []models.Sample
+	for rows.Next() {
+		s := models.Sample{ContextParams: make(map[string]string)}
+		var collDateStr, rawJSON, createdAt, updatedAt string
+		var photoURL, shape, color, batchNum, manufacturer sql.NullString
+		var lengthMM, widthMM, heightMM, weightGrams sql.NullFloat64
+		var mixType, recipeNumber, objectName, standardCode sql.NullString
+
+		if err := rows.Scan(
+			&s.ID, &s.GroupID, &s.MaterialID, &s.SampleNumber, &s.CollectionPlace, &collDateStr,
+			&rawJSON, &s.Note, &photoURL, &lengthMM, &widthMM, &heightMM, &shape,
+			&weightGrams, &color, &batchNum, &manufacturer,
+			&mixType, &recipeNumber, &objectName, &standardCode,
+			&createdAt, &updatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan sample: %w", err)
+		}
+
+		s.CreatedAt, _ = parseTime(createdAt)
+		if updatedAt != "" {
+			s.UpdatedAt, _ = parseTime(updatedAt)
+		}
+		s.CollectionDate, err = parseTime(collDateStr)
+		if err != nil {
+			s.CollectionDate = time.Now()
+		}
+
+		if photoURL.Valid {
+			s.PhotoURL = photoURL.String
+		}
+		if lengthMM.Valid {
+			s.LengthMM = &lengthMM.Float64
+		}
+		if widthMM.Valid {
+			s.WidthMM = &widthMM.Float64
+		}
+		if heightMM.Valid {
+			s.HeightMM = &heightMM.Float64
+		}
+		if shape.Valid {
+			s.Shape = shape.String
+		}
+		if weightGrams.Valid {
+			s.WeightGrams = &weightGrams.Float64
+		}
+		if color.Valid {
+			s.Color = color.String
+		}
+		if batchNum.Valid {
+			s.BatchNumber = batchNum.String
+		}
+		if manufacturer.Valid {
+			s.Manufacturer = manufacturer.String
+		}
+		if mixType.Valid {
+			s.MixType = mixType.String
+		}
+		if recipeNumber.Valid {
+			s.RecipeNumber = recipeNumber.String
+		}
+		if objectName.Valid {
+			s.ObjectName = objectName.String
+		}
+		if standardCode.Valid {
+			s.StandardCode = standardCode.String
+		}
+
+		if err := s.FromJSON(rawJSON); err != nil {
+			s.ContextParams = make(map[string]string)
+		}
+
+		samples = append(samples, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating samples: %w", err)
+	}
+	if samples == nil {
+		return []models.Sample{}, nil
+	}
+	return samples, nil
+}
+
 // GetFull — проба вместе с ситовым анализом и составом смеси.
 func (r *SampleRepo) GetFull(ctx context.Context, id string) (models.SampleFull, error) {
 	s, err := r.GetByID(ctx, id)
@@ -311,7 +408,8 @@ func (r *SampleRepo) GetFull(ctx context.Context, id string) (models.SampleFull,
 
 // Update обновляет скалярные поля пробы + атомарно заменяет коллекции (если != nil).
 func (r *SampleRepo) Update(ctx context.Context, full models.SampleFull) error {
-	log := logQuery(ctx, r.log, "UPDATE (TX)", "samples + sieve_analyses + mix_components",
+	log := logQuery(
+		ctx, r.log, "UPDATE (TX)", "samples + sieve_analyses + mix_components",
 		zap.String("sample_id", full.Sample.ID),
 		zap.Int("sieve_cnt", len(full.SieveAnalyses)),
 		zap.Int("mix_cnt", len(full.MixComponents)),
@@ -337,7 +435,8 @@ func (r *SampleRepo) Update(ctx context.Context, full models.SampleFull) error {
 		}
 	}()
 
-	result, err := tx.ExecContext(ctx,
+	result, err := tx.ExecContext(
+		ctx,
 		`UPDATE samples SET
 		    group_id = ?,
 		    sample_number = ?,
@@ -439,7 +538,8 @@ func (r *SampleRepo) Delete(ctx context.Context, id string) error {
 // ============================================================================
 
 func (r *SampleRepo) GetSieveAnalyses(ctx context.Context, sampleID string) ([]models.SieveAnalysis, error) {
-	rows, err := r.db.QueryContext(ctx,
+	rows, err := r.db.QueryContext(
+		ctx,
 		`SELECT id, sample_id, sieve_size_mm, passing_pct, retained_pct, sort_order, created_at
 		 FROM sieve_analyses WHERE sample_id = ? ORDER BY sort_order ASC, sieve_size_mm DESC`,
 		sampleID,
@@ -509,7 +609,8 @@ func (r *SampleRepo) replaceSieveAnalyses(ctx context.Context, sampleID string, 
 // ============================================================================
 
 func (r *SampleRepo) GetMixComponents(ctx context.Context, sampleID string) ([]models.MixComponent, error) {
-	rows, err := r.db.QueryContext(ctx,
+	rows, err := r.db.QueryContext(
+		ctx,
 		`SELECT id, sample_id, material_id, material_name, content_pct, content_pct_100,
 		        dosage_per_1000g, is_additive, additive_type, additive_name,
 		        additive_pct_in_binder, sort_order, created_at
@@ -615,7 +716,8 @@ func (r *SampleRepo) replaceMixComponents(ctx context.Context, sampleID string, 
 		if mc.IsAdditive {
 			isAdditive = 1
 		}
-		if _, execErr := stmt.ExecContext(ctx,
+		if _, execErr := stmt.ExecContext(
+			ctx,
 			id, sampleID, materialID, mc.MaterialName,
 			contentPct, contentPct100, dosage, isAdditive,
 			nullString(mc.AdditiveType), nullString(mc.AdditiveName), additivePct,

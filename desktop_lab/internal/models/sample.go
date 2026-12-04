@@ -102,6 +102,8 @@ type UpdateSampleDTO struct {
 	MixComponents *[]MixComponent  `json:"mix_components,omitempty"`
 }
 
+type SampleFilter struct{}
+
 func (s *Sample) ToJSON() (string, error) {
 	if s.ContextParams == nil {
 		return "{}", nil
