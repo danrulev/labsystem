@@ -64,7 +64,7 @@
     </section>
   </template>
 
-  <!-- Модалки: view + edit (оставьте как есть, но с новыми классами) -->
+  <!-- Просмотр -->
   <div id="viewModal" class="modal">
     <div class="modal-content modal-xl">
       <div class="modal-header">
@@ -86,6 +86,7 @@
     </div>
   </div>
 
+  <!-- Редактирование -->
   <div id="editModal" class="modal">
     <div class="modal-content modal-lg">
       <div class="modal-header">
@@ -134,11 +135,10 @@
     const tpl = document.getElementById('page-template');
     document.getElementById('page-content').appendChild(tpl.content.cloneNode(true));
 
-    document.addEventListener('DOMContentLoaded', async () => {
+    (async () => {
       if (!(await auth.init())) return;
-    });
-
-    import('./js/protocols.js?v=2');
+      await import('./js/protocols.js?v=3');
+    })();
   </script>
 </body>
 </html>
