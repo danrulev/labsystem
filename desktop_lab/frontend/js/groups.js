@@ -1,44 +1,58 @@
 // frontend/js/groups.js
 import { api, downloadBlob } from './api.js';
 import { formatDate, showToast, showConfirm } from './utils.js';
-import { initNavigation } from './navigation.js';
-import { auth } from './auth.js';
 
 let materials = [];
 let currentPage = 1;
 const limit = 20;
 
-document.addEventListener('DOMContentLoaded', async () => {
-  if (!(await auth.init())) return;
-  initNavigation();
+// DOM и auth уже готовы (шаблон вставлен и auth.init() выполнен на странице)
+(async function init() {
   await loadMaterials();
   await loadGroups();
   setupGroupFilters();
-});
+})();
 
 async function loadMaterials() {
   try {
-    materials = await api.getMaterials();
-    if (!Array.isArray(materials)) materials = materials?.items || [];
+    const data = await api.getMaterials();
+    // Поддерживаем все варианты ответа: [], {items:[]}, {materials:[]}, {data:[]}
+    if (Array.isArray(data)) materials = data;
+    else materials = data?.items || data?.materials || data?.data || [];
+
+    console.log('materials loaded:', materials.length, materials);
 
     const sel = document.getElementById('newGroupMaterial');
     const filterSel = document.getElementById('filterMaterial');
 
     if (sel) {
       sel.innerHTML = '<option value="">-- Выберите материал --</option>';
-      materials.forEach(m => {
-        sel.innerHTML += `<option value="${m.id}">${m.name}</option>`;
-      });
+      if (!materials.length) {
+        sel.innerHTML += '<option value="" disabled>⚠️ Материалы не найдены</option>';
+      } else {
+        materials.forEach(m => {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.name;
+          sel.appendChild(opt);
+        });
+      }
     }
 
     if (filterSel) {
       filterSel.innerHTML = '<option value="">Все материалы</option>';
       materials.forEach(m => {
-        filterSel.innerHTML += `<option value="${m.id}">${m.name}</option>`;
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.name;
+        filterSel.appendChild(opt);
       });
     }
   } catch (e) {
     console.error('Load materials error:', e);
+    showToast('Не удалось загрузить материалы: ' + (e.message || ''), true);
+    const sel = document.getElementById('newGroupMaterial');
+    if (sel) sel.innerHTML = '<option value="">❌ Ошибка загрузки</option>';
   }
 }
 
@@ -78,7 +92,7 @@ async function loadGroups() {
   const offset = (currentPage - 1) * limit;
   const table = document.getElementById('groupsTable');
   if (!table) return;
-  table.innerHTML = '<tr><td colspan="9" class="text-center">Загрузка...</td></tr>';
+  table.innerHTML = '<tr><td colspan="9" class="text-center text-muted">Загрузка...</td></tr>';
 
   try {
     const get = id => document.getElementById(id)?.value || '';
@@ -95,11 +109,16 @@ async function loadGroups() {
     if (get('filterLocation'))    params.set('location', get('filterLocation'));
     if (get('filterResponsible')) params.set('responsible_person_name', get('filterResponsible'));
 
+    console.log('GET /group?' + params.toString());
     const res = await api.getGroups(params.toString());
-    renderGroupsTable(res.items || [], res.meta);
+    console.log('groups response:', res);
+
+    const items = res?.items || (Array.isArray(res) ? res : []);
+    const meta = res?.meta || null;
+    renderGroupsTable(items, meta);
   } catch (e) {
     console.error('Load groups error:', e);
-    table.innerHTML = '<tr><td colspan="9" class="text-center text-danger">Ошибка загрузки</td></tr>';
+    table.innerHTML = `<tr><td colspan="9" class="text-center text-danger">Ошибка загрузки: ${escapeHtml(e.message || '')}</td></tr>`;
   }
 }
 
@@ -155,6 +174,7 @@ function updatePagination(meta) {
   if (nextPage) nextPage.disabled = !meta?.has_next_page;
 }
 
+// === Модалки ===
 export function openCreateGroupModal() {
   document.getElementById('createGroupModal').classList.add('active');
 }
@@ -196,7 +216,7 @@ async function createGroup() {
     loadGroups();
   } catch (e) {
     console.error('Create group error:', e);
-    showToast('Ошибка создания группы', true);
+    showToast('Ошибка создания группы: ' + (e.message || ''), true);
   }
 }
 
@@ -233,7 +253,7 @@ window.viewGroup = async function(id) {
       let html = `<table><thead><tr><th>№</th><th>Дата</th><th>Статус</th><th>Действия</th></tr></thead><tbody>`;
       protocols.slice(0, 10).forEach(p => {
         html += `<tr>
-          <td>${p.protocol_number || p.id.substring(0,8)}</td>
+          <td>${escapeHtml(p.protocol_number || p.id.substring(0,8))}</td>
           <td>${formatDate(p.created_at)}</td>
           <td><span class="badge ${p.status==='draft'?'badge-warning':'badge-success'}">${p.status==='draft'?'Черновик':'Завершён'}</span></td>
           <td><button class="btn btn-small btn-secondary" onclick="viewProtocol('${p.id}')" title="Просмотр">👁️</button></td>
@@ -253,7 +273,7 @@ window.viewGroup = async function(id) {
         let html = `<table><thead><tr><th>№</th><th>Место отбора</th><th>Дата</th><th>Действия</th></tr></thead><tbody>`;
         samples.slice(0, 10).forEach(s => {
           html += `<tr>
-            <td>${s.sample_number || s.id.substring(0,8)}</td>
+            <td>${escapeHtml(s.sample_number || s.id.substring(0,8))}</td>
             <td>${escapeHtml(s.collection_place || '—')}</td>
             <td>${formatDate(s.collection_date)}</td>
             <td><button class="btn btn-small btn-danger" onclick="removeSampleFromGroup('${id}', '${s.id}')" title="Удалить из группы">🗑️</button></td>
@@ -272,7 +292,7 @@ window.viewGroup = async function(id) {
     document.getElementById('groupDownloadBtn').onclick = () => downloadGroupPDF(id);
   } catch (e) {
     console.error('viewGroup error:', e);
-    showToast('Ошибка загрузки группы', true);
+    showToast('Ошибка загрузки группы: ' + (e.message || ''), true);
   }
 };
 
@@ -333,7 +353,7 @@ async function saveGroupUpdate() {
     loadGroups();
   } catch (e) {
     console.error('saveGroupUpdate error:', e);
-    showToast('Ошибка сохранения: ' + e.message, true);
+    showToast('Ошибка сохранения: ' + (e.message || ''), true);
   }
 }
 
@@ -348,7 +368,7 @@ export async function downloadGroupPDF(id) {
     showToast('PDF отчёт скачан');
   } catch (e) {
     console.error('downloadGroupPDF error:', e);
-    showToast('Ошибка генерации PDF: ' + e.message, true);
+    showToast('Ошибка генерации PDF: ' + (e.message || ''), true);
   }
 }
 
@@ -377,12 +397,13 @@ export async function removeSampleFromGroup(groupId, sampleId) {
 }
 
 function escapeHtml(text) {
-  if (!text) return '';
+  if (text == null) return '';
   const div = document.createElement('div');
-  div.textContent = text;
+  div.textContent = String(text);
   return div.innerHTML;
 }
 
+// Экспорт в window для onclick
 window.openCreateGroupModal = openCreateGroupModal;
 window.closeCreateGroupModal = closeCreateGroupModal;
 window.createGroup = createGroup;

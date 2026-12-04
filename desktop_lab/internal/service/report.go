@@ -326,7 +326,7 @@ func (s *ReportService) prepareGroupSummaryTemplateData(
 			Customer:            group.Customer,
 			ContractNumber:      group.ContractNumber,
 			Status:              group.Status,
-			ResponsiblePersonID: group.ResponsiblePersonID,
+			ResponsiblePersonID: group.ResponsiblePersonName,
 			Location:            group.Location,
 			CreatedAt:           dateStr,
 			TotalProtocols:      len(completedProtocolsMap),

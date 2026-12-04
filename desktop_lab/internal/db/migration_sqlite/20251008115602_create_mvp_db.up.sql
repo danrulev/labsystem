@@ -139,13 +139,12 @@ CREATE TABLE IF NOT EXISTS experiment_groups (
     customer TEXT,
     contract_number TEXT,
     status TEXT NOT NULL DEFAULT 'draft',
-    responsible_person_id TEXT,
+    responsible_person_name TEXT,
     location TEXT,
     description TEXT,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now')),
-    FOREIGN KEY (material_id) REFERENCES materials(id) ON DELETE RESTRICT,
-    FOREIGN KEY (responsible_person_id) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (material_id) REFERENCES materials(id) ON DELETE RESTRICT
 );
 
 -- Пробы (Образцы)

@@ -44,7 +44,7 @@ func (s *ExperimentGroupService) Create(ctx context.Context, name, projectName, 
 		Customer:            customer,
 		ContractNumber:      contractNumber,
 		Status:              status,
-		ResponsiblePersonID: responsiblePersonID,
+		ResponsiblePersonName: responsiblePersonID,
 		Description:         description,
 	}
 

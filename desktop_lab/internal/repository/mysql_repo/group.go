@@ -3,10 +3,11 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
 	"fmt"
 	"strings"
 	"time"
+
+	"desktop_lab/internal/models"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
@@ -22,7 +23,8 @@ func NewExperimentGroupRepo(db *sqlx.DB, log *zap.Logger) *ExperimentGroupRepo {
 }
 
 func (r *ExperimentGroupRepo) Create(ctx context.Context, g models.ExperimentGroup) error {
-	log := logQuery(ctx, r.log, "INSERT", "experiment_groups",
+	log := logQuery(
+		ctx, r.log, "INSERT", "experiment_groups",
 		zap.String("group_id", g.ID),
 		zap.String("group_name", g.Name),
 		zap.String("material_id", g.MaterialID),
@@ -31,7 +33,7 @@ func (r *ExperimentGroupRepo) Create(ctx context.Context, g models.ExperimentGro
 		zap.String("customer", g.Customer),
 		zap.String("contract_number", g.ContractNumber),
 		zap.String("status", g.Status),
-		zap.String("responsible_person_id", g.ResponsiblePersonID),
+		zap.String("responsible_person_name", g.ResponsiblePersonName),
 		zap.String("location", g.Location),
 		zap.String("description", g.Description),
 	)
@@ -40,10 +42,11 @@ func (r *ExperimentGroupRepo) Create(ctx context.Context, g models.ExperimentGro
 	nowUTC := time.Now().UTC()
 	nowStr := nowUTC.Format(timeLayout)
 
-	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO experiment_groups (id, name, material_id, project_name, object_type, customer, contract_number, status, responsible_person_id, location, description, created_at) 
+	_, err := r.db.ExecContext(
+		ctx,
+		`INSERT INTO experiment_groups (id, name, material_id, project_name, object_type, customer, contract_number, status, responsible_person_name, location, description, created_at) 
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		g.ID, g.Name, g.MaterialID, g.ProjectName, g.ObjectType, g.Customer, g.ContractNumber, g.Status, g.ResponsiblePersonID, g.Location, g.Description, nowStr,
+		g.ID, g.Name, g.MaterialID, g.ProjectName, g.ObjectType, g.Customer, g.ContractNumber, g.Status, g.ResponsiblePersonName, g.Location, g.Description, nowStr,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create experiment group: %w", err)
@@ -59,10 +62,11 @@ func (r *ExperimentGroupRepo) GetByID(ctx context.Context, id string) (models.Ex
 
 	var createdAt, updatedAt sql.NullString
 	var g models.ExperimentGroup
-	err := r.db.QueryRowContext(ctx,
-		`SELECT id, name, material_id, project_name, object_type, customer, contract_number, status, responsible_person_id, location, description, created_at, updated_at 
+	err := r.db.QueryRowContext(
+		ctx,
+		`SELECT id, name, material_id, project_name, object_type, customer, contract_number, status, responsible_person_name, location, description, created_at, updated_at 
 		 FROM experiment_groups WHERE id = ?`, id,
-	).Scan(&g.ID, &g.Name, &g.MaterialID, &g.ProjectName, &g.ObjectType, &g.Customer, &g.ContractNumber, &g.Status, &g.ResponsiblePersonID, &g.Location, &g.Description, &createdAt, &updatedAt)
+	).Scan(&g.ID, &g.Name, &g.MaterialID, &g.ProjectName, &g.ObjectType, &g.Customer, &g.ContractNumber, &g.Status, &g.ResponsiblePersonName, &g.Location, &g.Description, &createdAt, &updatedAt)
 
 	if err == sql.ErrNoRows {
 		log.Debug("group not found")
@@ -154,8 +158,9 @@ func (r *ExperimentGroupRepo) GetList(ctx context.Context, p models.GroupListFil
 	selectArgs := append([]interface{}{}, filterArgs...)
 	selectArgs = append(selectArgs, p.Limit, p.Offset)
 
-	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, name, material_id, project_name, object_type, customer, contract_number, status, responsible_person_id, location, description, created_at, updated_at 
+	rows, err := r.db.QueryContext(
+		ctx,
+		`SELECT id, name, material_id, project_name, object_type, customer, contract_number, status, responsible_person_name, location, description, created_at, updated_at 
 		 FROM experiment_groups`+whereClause+`
 		 ORDER BY created_at DESC 
 		 LIMIT ? OFFSET ?`, selectArgs...,
@@ -169,7 +174,7 @@ func (r *ExperimentGroupRepo) GetList(ctx context.Context, p models.GroupListFil
 	for rows.Next() {
 		var g models.ExperimentGroup
 		var createdAt, updatedAt sql.NullString
-		err := rows.Scan(&g.ID, &g.Name, &g.MaterialID, &g.ProjectName, &g.ObjectType, &g.Customer, &g.ContractNumber, &g.Status, &g.ResponsiblePersonID, &g.Location, &g.Description, &createdAt, &updatedAt)
+		err := rows.Scan(&g.ID, &g.Name, &g.MaterialID, &g.ProjectName, &g.ObjectType, &g.Customer, &g.ContractNumber, &g.Status, &g.ResponsiblePersonName, &g.Location, &g.Description, &createdAt, &updatedAt)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -218,7 +223,8 @@ func (r *ExperimentGroupRepo) AddSampleToGroup(ctx context.Context, sampleID, gr
 		return err
 	}
 
-	_, err = r.db.ExecContext(ctx,
+	_, err = r.db.ExecContext(
+		ctx,
 		`UPDATE samples SET group_id = ? WHERE id = ?`,
 		groupID, sampleID,
 	)
@@ -247,7 +253,8 @@ func (r *ExperimentGroupRepo) RemoveSampleFromGroup(ctx context.Context, sampleI
 		return err
 	}
 
-	_, err = r.db.ExecContext(ctx,
+	_, err = r.db.ExecContext(
+		ctx,
 		`UPDATE samples SET group_id = NULL WHERE id = ?`,
 		sampleID,
 	)
@@ -268,7 +275,7 @@ func (r *ExperimentGroupRepo) UpdateGroup(ctx context.Context, id string, g mode
 		zap.Bool("customer_provided", g.Customer != nil),
 		zap.Bool("contract_number_provided", g.ContractNumber != nil),
 		zap.Bool("status_provided", g.Status != nil),
-		zap.Bool("responsible_person_id_provided", g.ResponsiblePersonID != nil),
+		zap.Bool("responsible_person_name_provided", g.ResponsiblePersonName != nil),
 		zap.Bool("location_provided", g.Location != nil),
 		zap.Bool("description_provided", g.Description != nil))
 	log.Debug("preparing dynamic update for group")
@@ -307,10 +314,10 @@ func (r *ExperimentGroupRepo) UpdateGroup(ctx context.Context, id string, g mode
 		groupUpdateValues = append(groupUpdateValues, *g.Status)
 		log.Debug("including field update", zap.String("field", "status"), zap.String("new_value", *g.Status))
 	}
-	if g.ResponsiblePersonID != nil {
-		groupUpdateFields = append(groupUpdateFields, "responsible_person_id = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.ResponsiblePersonID)
-		log.Debug("including field update", zap.String("field", "responsible_person_id"), zap.String("new_value", *g.ResponsiblePersonID))
+	if g.ResponsiblePersonName != nil {
+		groupUpdateFields = append(groupUpdateFields, "responsible_person_name = ?")
+		groupUpdateValues = append(groupUpdateValues, *g.ResponsiblePersonName)
+		log.Debug("including field update", zap.String("field", "responsible_person_name"), zap.String("new_value", *g.ResponsiblePersonName))
 	}
 	if g.Location != nil {
 		groupUpdateFields = append(groupUpdateFields, "location = ?")

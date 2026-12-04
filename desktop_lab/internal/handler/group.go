@@ -1,8 +1,9 @@
 package handler
 
 import (
-	"desktop_lab/internal/models"
 	"net/http"
+
+	"desktop_lab/internal/models"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -32,16 +33,16 @@ func (h *Handler) initGroupRoutes(api *gin.RouterGroup) {
 }
 
 type CreateGroupRequest struct {
-	Name                string `json:"name" binding:"required"`
-	ProjectName         string `json:"project_name" binding:"required"`
-	ObjectType          string `json:"object_type"`
-	Customer            string `json:"customer"`
-	ContractNumber      string `json:"contract_number"`
-	Status              string `json:"status"`
-	ResponsiblePersonID string `json:"responsible_person_id"`
-	Location            string `json:"location"`
-	Description         string `json:"description"`
-	MaterialID          string `json:"material_id" binding:"required"`
+	Name                  string `json:"name" binding:"required"`
+	ProjectName           string `json:"project_name" binding:"required"`
+	ObjectType            string `json:"object_type"`
+	Customer              string `json:"customer"`
+	ContractNumber        string `json:"contract_number"`
+	Status                string `json:"status"`
+	ResponsiblePersonName string `json:"responsible_person_name"`
+	Location              string `json:"location"`
+	Description           string `json:"description"`
+	MaterialID            string `json:"material_id" binding:"required"`
 }
 
 func (h *Handler) createGroup(c *gin.Context) {
@@ -57,7 +58,7 @@ func (h *Handler) createGroup(c *gin.Context) {
 		input.Status = "draft"
 	}
 
-	group, err := h.group.Create(c, input.Name, input.ProjectName, input.Location, input.MaterialID, input.ObjectType, input.Customer, input.ContractNumber, input.Status, input.ResponsiblePersonID, input.Description)
+	group, err := h.group.Create(c, input.Name, input.ProjectName, input.Location, input.MaterialID, input.ObjectType, input.Customer, input.ContractNumber, input.Status, input.ResponsiblePersonName, input.Description)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createGroup", "service error", err)
 		return

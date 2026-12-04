@@ -10,25 +10,12 @@
   <div id="app-layout"></div>
 
   <template id="page-template">
-    <!-- Фильтры -->
     <div class="card" style="margin-bottom: 16px;">
       <div class="form-row-4">
-        <div class="form-group">
-          <label>Поиск</label>
-          <input type="text" id="groupSearchInput" placeholder="Название...">
-        </div>
-        <div class="form-group">
-          <label>Проект</label>
-          <input type="text" id="filterProject">
-        </div>
-        <div class="form-group">
-          <label>Тип объекта</label>
-          <input type="text" id="filterObjectType">
-        </div>
-        <div class="form-group">
-          <label>Заказчик</label>
-          <input type="text" id="filterCustomer">
-        </div>
+        <div class="form-group"><label>Поиск</label><input type="text" id="groupSearchInput" placeholder="Название..."></div>
+        <div class="form-group"><label>Проект</label><input type="text" id="filterProject"></div>
+        <div class="form-group"><label>Тип объекта</label><input type="text" id="filterObjectType"></div>
+        <div class="form-group"><label>Заказчик</label><input type="text" id="filterCustomer"></div>
       </div>
       <div class="form-row-4" style="margin-top: 16px;">
         <div class="form-group">
@@ -45,18 +32,11 @@
             <option value="archived">Архив</option>
           </select>
         </div>
-        <div class="form-group">
-          <label>Место</label>
-          <input type="text" id="filterLocation">
-        </div>
-        <div class="form-group">
-          <label>Ответственный</label>
-          <input type="text" id="filterResponsible" placeholder="ФИО...">
-        </div>
+        <div class="form-group"><label>Место</label><input type="text" id="filterLocation"></div>
+        <div class="form-group"><label>Ответственный</label><input type="text" id="filterResponsible" placeholder="ФИО..."></div>
       </div>
     </div>
 
-    <!-- Таблица -->
     <section class="card">
       <div class="table-wrap">
         <table>
@@ -86,7 +66,7 @@
     </section>
   </template>
 
-  <!-- ===== Модалка создания ===== -->
+  <!-- Модалка создания -->
   <div id="createGroupModal" class="modal">
     <div class="modal-content modal-lg">
       <div class="modal-header">
@@ -107,18 +87,9 @@
             <label>Материал <span class="required">*</span></label>
             <select id="newGroupMaterial" required><option value="">-- Выберите материал --</option></select>
           </div>
-          <div class="form-group">
-            <label>Тип объекта</label>
-            <input type="text" id="newGroupObjectType">
-          </div>
-          <div class="form-group">
-            <label>Заказчик</label>
-            <input type="text" id="newGroupCustomer">
-          </div>
-          <div class="form-group">
-            <label>Номер контракта</label>
-            <input type="text" id="newGroupContractNumber">
-          </div>
+          <div class="form-group"><label>Тип объекта</label><input type="text" id="newGroupObjectType"></div>
+          <div class="form-group"><label>Заказчик</label><input type="text" id="newGroupCustomer"></div>
+          <div class="form-group"><label>Номер контракта</label><input type="text" id="newGroupContractNumber"></div>
           <div class="form-group">
             <label>Статус</label>
             <select id="newGroupStatus">
@@ -128,15 +99,8 @@
               <option value="archived">Архив</option>
             </select>
           </div>
-          <!-- ✅ Текстовое поле вместо селекта -->
-          <div class="form-group">
-            <label>Ответственный (ФИО)</label>
-            <input type="text" id="newGroupResponsiblePerson" placeholder="Иванов И.И.">
-          </div>
-          <div class="form-group">
-            <label>Место</label>
-            <input type="text" id="newGroupLocation">
-          </div>
+          <div class="form-group"><label>Ответственный (ФИО)</label><input type="text" id="newGroupResponsiblePerson" placeholder="Иванов И.И."></div>
+          <div class="form-group"><label>Место</label><input type="text" id="newGroupLocation"></div>
         </div>
         <div class="form-group" style="margin-top: 16px;">
           <label>Описание</label>
@@ -150,7 +114,7 @@
     </div>
   </div>
 
-  <!-- ===== Модалка редактирования ===== -->
+  <!-- Модалка редактирования -->
   <div id="editGroupModal" class="modal">
     <div class="modal-content modal-lg">
       <div class="modal-header">
@@ -168,18 +132,9 @@
             <label>Проект <span class="required">*</span></label>
             <input type="text" id="editGroupProject" required>
           </div>
-          <div class="form-group">
-            <label>Тип объекта</label>
-            <input type="text" id="editGroupObjectType">
-          </div>
-          <div class="form-group">
-            <label>Заказчик</label>
-            <input type="text" id="editGroupCustomer">
-          </div>
-          <div class="form-group">
-            <label>Номер контракта</label>
-            <input type="text" id="editGroupContractNumber">
-          </div>
+          <div class="form-group"><label>Тип объекта</label><input type="text" id="editGroupObjectType"></div>
+          <div class="form-group"><label>Заказчик</label><input type="text" id="editGroupCustomer"></div>
+          <div class="form-group"><label>Номер контракта</label><input type="text" id="editGroupContractNumber"></div>
           <div class="form-group">
             <label>Статус</label>
             <select id="editGroupStatus">
@@ -189,15 +144,8 @@
               <option value="archived">Архив</option>
             </select>
           </div>
-          <!-- ✅ Текстовое поле вместо селекта -->
-          <div class="form-group">
-            <label>Ответственный (ФИО)</label>
-            <input type="text" id="editGroupResponsiblePerson" placeholder="Иванов И.И.">
-          </div>
-          <div class="form-group">
-            <label>Место</label>
-            <input type="text" id="editGroupLocation">
-          </div>
+          <div class="form-group"><label>Ответственный (ФИО)</label><input type="text" id="editGroupResponsiblePerson" placeholder="Иванов И.И."></div>
+          <div class="form-group"><label>Место</label><input type="text" id="editGroupLocation"></div>
         </div>
         <div class="form-group" style="margin-top: 16px;">
           <label>Описание</label>
@@ -211,7 +159,7 @@
     </div>
   </div>
 
-  <!-- ===== Модалка просмотра ===== -->
+  <!-- Модалка просмотра -->
   <div id="viewGroupModal" class="modal">
     <div class="modal-content modal-xl">
       <div class="modal-header">
@@ -245,11 +193,11 @@
     const tpl = document.getElementById('page-template');
     document.getElementById('page-content').appendChild(tpl.content.cloneNode(true));
 
-    document.addEventListener('DOMContentLoaded', async () => {
+    // Загружаем логику только после успешной авторизации
+    (async () => {
       if (!(await auth.init())) return;
-    });
-
-    import('./js/groups.js?v=3');
+      await import('./js/groups.js?v=4');
+    })();
   </script>
 </body>
 </html>
