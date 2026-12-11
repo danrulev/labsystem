@@ -180,6 +180,28 @@
     </div>
   </div>
 
+    <!-- Модалка просмотра протокола (для viewProtocol из protocols.js) -->
+  <div id="viewModal" class="modal">
+    <div class="modal-content modal-xl">
+      <div class="modal-header">
+        <h3>Просмотр протокола</h3>
+        <button class="modal-close" onclick="closeViewModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="viewNotes" class="mb-4"></div>
+        <div id="viewInfo" class="info-grid mb-4"></div>
+        <h4 class="mb-3">📊 Результаты испытаний</h4>
+        <div id="viewResults"></div>
+        <div id="viewSieve" class="mt-4"></div>
+        <div id="viewMix" class="mt-4"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeViewModal()">Закрыть</button>
+        <button class="btn btn-primary" id="viewDownloadBtn">📥 Скачать PDF</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { mountLayout } from './js/layout.js';
     import { auth } from './js/auth.js';

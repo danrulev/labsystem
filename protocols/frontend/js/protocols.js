@@ -7,7 +7,6 @@ const limit = 10;
 let viewingProtocolId = null;
 let editGroupsCache = [];
 
-// === INIT — вызывается сразу, DOM уже готов (шаблон вставлен до import) ===
 (async function init() {
   try {
     await loadEditGroups();
@@ -54,10 +53,7 @@ function debounce(fn, delay) {
 async function loadProtocols() {
   const offset = (currentPage - 1) * limit;
   const table = document.getElementById('protocolsTable');
-  if (!table) {
-    console.warn('protocolsTable не найден');
-    return;
-  }
+  if (!table) return;
   table.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Загрузка...</td></tr>';
 
   try {
@@ -77,10 +73,7 @@ async function loadProtocols() {
     if (startDate) params.set('start_test_date', startDate);
     if (endDate) params.set('end_test_date', endDate);
 
-    console.log('GET /protocol?' + params.toString());
     const res = await api.getProtocols(params.toString());
-    console.log('protocols response:', res);
-
     const items = res?.items || (Array.isArray(res) ? res : []);
     const meta = res?.meta || null;
 
@@ -88,7 +81,6 @@ async function loadProtocols() {
   } catch (e) {
     console.error('Load protocols error:', e);
     table.innerHTML = `<tr><td colspan="6" class="text-center text-danger">Ошибка загрузки: ${escapeHtml(e.message || '')}</td></tr>`;
-    showToast('Не удалось загрузить протоколы: ' + (e.message || ''), true);
   }
 }
 
@@ -147,7 +139,7 @@ async function viewProtocol(id) {
   try {
     const full = await api.getProtocolFull(id);
 
-    // Заметки
+    // --- Заметки ---
     const notesContainer = document.getElementById('viewNotes');
     if (notesContainer) {
       const protocolNote = full.protocol?.note;
@@ -162,120 +154,28 @@ async function viewProtocol(id) {
       notesContainer.innerHTML = notesHtml;
     }
 
-    // Основная информация
+    // --- Основная информация ---
     const infoDiv = document.getElementById('viewInfo');
     if (infoDiv) {
-      const sample = full.sample || {};
-      let ext = '';
-
-      if (sample.photo_url) ext += `<div class="info-item" style="grid-column:1/-1;"><span class="info-label">Фото</span><br><img src="${escapeHtml(sample.photo_url)}" style="max-width:300px;border-radius:var(--radius-md);"></div>`;
-      if (sample.length_mm != null) ext += `<div class="info-item"><span class="info-label">Длина</span><span class="info-value">${sample.length_mm} мм</span></div>`;
-      if (sample.width_mm != null) ext += `<div class="info-item"><span class="info-label">Ширина</span><span class="info-value">${sample.width_mm} мм</span></div>`;
-      if (sample.height_mm != null) ext += `<div class="info-item"><span class="info-label">Высота</span><span class="info-value">${sample.height_mm} мм</span></div>`;
-      if (sample.weight_grams != null) ext += `<div class="info-item"><span class="info-label">Вес</span><span class="info-value">${sample.weight_grams} г</span></div>`;
-      if (sample.shape) ext += `<div class="info-item"><span class="info-label">Форма</span><span class="info-value">${translateShape(sample.shape)}</span></div>`;
-      if (sample.color) ext += `<div class="info-item"><span class="info-label">Цвет</span><span class="info-value">${escapeHtml(sample.color)}</span></div>`;
-      if (sample.batch_number) ext += `<div class="info-item"><span class="info-label">Партия</span><span class="info-value">${escapeHtml(sample.batch_number)}</span></div>`;
-      if (sample.manufacturer) ext += `<div class="info-item"><span class="info-label">Производитель</span><span class="info-value">${escapeHtml(sample.manufacturer)}</span></div>`;
-      if (sample.mix_type) ext += `<div class="info-item"><span class="info-label">Тип смеси</span><span class="info-value">${escapeHtml(sample.mix_type)}</span></div>`;
-      if (sample.recipe_number) ext += `<div class="info-item"><span class="info-label">Рецепт №</span><span class="info-value">${escapeHtml(sample.recipe_number)}</span></div>`;
-      if (sample.object_name) ext += `<div class="info-item" style="grid-column:1/-1;"><span class="info-label">Объект</span><span class="info-value">${escapeHtml(sample.object_name)}</span></div>`;
-      if (sample.standard_code) ext += `<div class="info-item"><span class="info-label">Стандарт</span><span class="info-value">${escapeHtml(sample.standard_code)}</span></div>`;
-
-      infoDiv.innerHTML = `
-        <div class="info-item"><span class="info-label">№ Протокола</span><span class="info-value">${escapeHtml(full.protocol?.protocol_number || '—')}</span></div>
-        <div class="info-item"><span class="info-label">Дата испытания</span><span class="info-value">${formatDateOnly(full.protocol?.test_date || full.protocol?.created_at)}</span></div>
-        <div class="info-item"><span class="info-label">Лаборатория</span><span class="info-value">${escapeHtml(full.protocol?.lab_name || '—')}</span></div>
-        <div class="info-item"><span class="info-label">Оператор</span><span class="info-value">${escapeHtml(full.protocol?.operator_name || '—')}</span></div>
-        <div class="info-item"><span class="info-label">Материал</span><span class="info-value">${escapeHtml(full.material?.name || '—')}</span></div>
-        <div class="info-item"><span class="info-label">Место отбора</span><span class="info-value">${escapeHtml(sample.collection_place || '—')}</span></div>
-        <div class="info-item"><span class="info-label">Дата отбора</span><span class="info-value">${formatDateOnly(sample.collection_date)}</span></div>
-        <div class="info-item"><span class="info-label">Номер пробы</span><span class="info-value">${escapeHtml(sample.sample_number || '—')}</span></div>
-        ${ext}
-      `;
+      infoDiv.innerHTML = renderProtocolInfo(full);
     }
 
-    // Результаты
+    // --- Результаты ---
     const resultsDiv = document.getElementById('viewResults');
     if (resultsDiv) {
-      if (!full.results?.length) {
-        resultsDiv.innerHTML = '<p class="text-muted">Нет данных</p>';
-      } else {
-        let html = '<div class="table-wrap"><table><thead><tr><th>Метод</th><th>Значение</th><th>Норма</th><th>Статус</th><th>Заметка</th></tr></thead><tbody>';
-        for (const res of full.results) {
-          let normStr = '—';
-          const unit = res.method_unit || '';
-          if (res.limit_type === 'min' && res.min_value != null) normStr = `≥ ${res.min_value} ${unit}`.trim();
-          else if (res.limit_type === 'max' && res.max_value != null) normStr = `≤ ${res.max_value} ${unit}`.trim();
-          else if (res.limit_type === 'range' && res.min_value != null && res.max_value != null) normStr = `${res.min_value} – ${res.max_value} ${unit}`.trim();
-
-          const comp = res.is_compliant === false
-            ? '<span class="badge badge-danger">✗</span>'
-            : '<span class="badge badge-success">✓</span>';
-          const noteIcon = res.note
-            ? `<span class="note-inline" data-note="${escapeHtml(res.note)}" data-method="${escapeHtml(res.method_name || res.method_id || '')}" style="cursor:pointer;">📝</span>`
-            : '—';
-
-          html += `<tr>
-            <td>${escapeHtml(res.method_name || (res.method_id || '').substring(0,20))}</td>
-            <td>${res.calculated_value != null ? res.calculated_value.toFixed(2) : '—'}</td>
-            <td class="text-muted">${normStr}</td>
-            <td>${comp}</td>
-            <td>${noteIcon}</td>
-          </tr>`;
-        }
-        html += '</tbody></table></div><div id="resultNotesDetail" class="mt-3"></div>';
-        resultsDiv.innerHTML = html;
-
-        resultsDiv.querySelectorAll('.note-inline').forEach(icon => {
-          icon.addEventListener('click', () => {
-            const note = icon.dataset.note;
-            const method = icon.dataset.method;
-            const detail = document.getElementById('resultNotesDetail');
-            if (note && detail) {
-              detail.innerHTML = `<div class="note-block note-result"><span class="note-label">📝 ${escapeHtml(method)}</span><div class="note-content">${escapeHtml(note).replace(/\n/g, '<br>')}</div></div>`;
-            }
-          });
-        });
-      }
+      resultsDiv.innerHTML = renderResults(full.results || []);
     }
 
-    // Ситовой анализ
+    // --- Зерновой состав ---
     const sieveContainer = document.getElementById('viewSieve');
     if (sieveContainer) {
-      const sieve = full.sieve_analyses || [];
-      if (!sieve.length) {
-        sieveContainer.innerHTML = '';
-      } else {
-        let h = '<h4 class="mb-3">📊 Зерновой состав</h4><div class="table-wrap"><table><thead><tr><th>Сито, мм</th><th>Проход, %</th><th>Остаток, %</th></tr></thead><tbody>';
-        sieve.forEach(sa => {
-          h += `<tr><td>${sa.sieve_size_mm}</td><td>${sa.passing_pct}</td><td>${sa.retained_pct != null ? sa.retained_pct : '—'}</td></tr>`;
-        });
-        h += '</tbody></table></div>';
-        sieveContainer.innerHTML = h;
-      }
+      sieveContainer.innerHTML = renderSieve(full.sieve_analyses || []);
     }
 
-    // Состав смеси
+    // --- Состав смеси ---
     const mixContainer = document.getElementById('viewMix');
     if (mixContainer) {
-      const mix = full.mix_components || [];
-      if (!mix.length) {
-        mixContainer.innerHTML = '';
-      } else {
-        let h = '<h4 class="mb-3">🧱 Состав смеси</h4><div class="table-wrap"><table><thead><tr><th>Наименование</th><th>%, сверх 100</th><th>%, в 100</th><th>Дозировка</th><th>Аддитив</th></tr></thead><tbody>';
-        mix.forEach(mc => {
-          h += `<tr>
-            <td>${escapeHtml(mc.material_name || '')}</td>
-            <td>${mc.content_pct != null ? mc.content_pct : '—'}</td>
-            <td>${mc.content_pct_100 != null ? mc.content_pct_100 : '—'}</td>
-            <td>${mc.dosage_per_1000g != null ? mc.dosage_per_1000g : '—'}</td>
-            <td>${mc.is_additive ? `✅ ${escapeHtml(mc.additive_type || '')} ${escapeHtml(mc.additive_name || '')}${mc.additive_pct_in_binder != null ? ' ('+mc.additive_pct_in_binder+'%)' : ''}` : '—'}</td>
-          </tr>`;
-        });
-        h += '</tbody></table></div>';
-        mixContainer.innerHTML = h;
-      }
+      mixContainer.innerHTML = renderMix(full.mix_components || []);
     }
 
     const modal = document.getElementById('viewModal');
@@ -288,6 +188,186 @@ async function viewProtocol(id) {
     console.error('View protocol error:', e);
     showToast('Ошибка загрузки протокола: ' + (e.message || ''), true);
   }
+}
+
+// === РЕНДЕР: ОСНОВНАЯ ИНФОРМАЦИЯ ===
+function renderProtocolInfo(full) {
+  const protocol = full.protocol || {};
+  const sample = full.sample || {};
+  const material = full.material || {};
+
+  // Базовая шапка (всегда)
+  let html = `
+    <div class="info-item"><span class="info-label">№ Протокола</span><span class="info-value">${escapeHtml(protocol.protocol_number || '—')}</span></div>
+    <div class="info-item"><span class="info-label">Дата испытания</span><span class="info-value">${formatDateOnly(protocol.test_date || protocol.created_at)}</span></div>
+    <div class="info-item"><span class="info-label">Лаборатория</span><span class="info-value">${escapeHtml(protocol.lab_name || '—')}</span></div>
+    <div class="info-item"><span class="info-label">Оператор</span><span class="info-value">${escapeHtml(protocol.operator_name || '—')}</span></div>
+    <div class="info-item"><span class="info-label">Материал</span><span class="info-value">${escapeHtml(material.name || '—')}${material.code ? ` (${escapeHtml(material.code)})` : ''}</span></div>
+    <div class="info-item"><span class="info-label">Номер пробы</span><span class="info-value">${escapeHtml(sample.sample_number || '—')}</span></div>
+    <div class="info-item"><span class="info-label">Место отбора</span><span class="info-value">${escapeHtml(sample.collection_place || '—')}</span></div>
+    <div class="info-item"><span class="info-label">Дата отбора</span><span class="info-value">${formatDateOnly(sample.collection_date)}</span></div>
+  `;
+
+  // --- Смесь и рецепт (если есть хоть одно) ---
+  const mixFields = [
+    ['Тип смеси', sample.mix_type],
+    ['Рецепт №', sample.recipe_number],
+    ['Объект', sample.object_name],
+    ['Стандарт', sample.standard_code],
+  ].filter(([, v]) => v);
+
+  if (mixFields.length) {
+    html += `<div class="info-group-title" style="grid-column:1/-1;">🏗️ Смесь и рецепт</div>`;
+    for (const [label, value] of mixFields) {
+      html += `<div class="info-item"><span class="info-label">${label}</span><span class="info-value">${escapeHtml(value)}</span></div>`;
+    }
+  }
+
+  // --- Параметры образца (если есть хоть одно) ---
+  const sampleFields = [
+    ['Длина', sample.length_mm != null ? sample.length_mm + ' мм' : null],
+    ['Ширина', sample.width_mm != null ? sample.width_mm + ' мм' : null],
+    ['Высота', sample.height_mm != null ? sample.height_mm + ' мм' : null],
+    ['Вес', sample.weight_grams != null ? sample.weight_grams + ' г' : null],
+    ['Форма', sample.shape ? translateShape(sample.shape) : null],
+    ['Цвет', sample.color],
+    ['Партия', sample.batch_number],
+    ['Производитель', sample.manufacturer],
+  ].filter(([, v]) => v != null && v !== '');
+
+  if (sampleFields.length) {
+    html += `<div class="info-group-title" style="grid-column:1/-1;">📐 Параметры образца</div>`;
+    for (const [label, value] of sampleFields) {
+      html += `<div class="info-item"><span class="info-label">${label}</span><span class="info-value">${escapeHtml(value)}</span></div>`;
+    }
+  }
+
+  // --- Фото (если есть) ---
+  if (sample.photo_url) {
+    html += `<div class="info-item" style="grid-column:1/-1;">
+      <span class="info-label">Фото образца</span><br>
+      <img src="${escapeHtml(sample.photo_url)}" alt="Фото" style="max-width:300px;max-height:300px;border-radius:var(--radius-md);object-fit:cover;">
+    </div>`;
+  }
+
+  // --- Контекстные параметры (если есть) ---
+  const ctx = sample.context_params || {};
+  const ctxKeys = Object.keys(ctx).filter(k => ctx[k] !== '' && ctx[k] != null);
+  if (ctxKeys.length) {
+    html += `<div class="info-group-title" style="grid-column:1/-1;">🧭 Параметры контекста</div>`;
+    for (const k of ctxKeys) {
+      html += `<div class="info-item"><span class="info-label">${escapeHtml(k)}</span><span class="info-value">${escapeHtml(ctx[k])}</span></div>`;
+    }
+  }
+
+  return html;
+}
+
+// === РЕНДЕР: РЕЗУЛЬТАТЫ ===
+function renderResults(results) {
+  if (!results.length) {
+    return '<p class="text-muted">Нет данных</p>';
+  }
+
+  let html = `<div class="table-wrap"><table>
+    <thead>
+      <tr>
+        <th>Метод</th>
+        <th>Значение</th>
+        <th>Норма</th>
+        <th>Статус</th>
+        <th>Отклонение</th>
+        <th>Заметка</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  results.forEach((res, idx) => {
+    const unit = res.method_unit || '';
+    let normStr = '—';
+    if (res.limit_type === 'min' && res.min_value != null) normStr = `≥ ${res.min_value} ${unit}`.trim();
+    else if (res.limit_type === 'max' && res.max_value != null) normStr = `≤ ${res.max_value} ${unit}`.trim();
+    else if (res.limit_type === 'range' && res.min_value != null && res.max_value != null) normStr = `${res.min_value} – ${res.max_value} ${unit}`.trim();
+
+    const comp = res.is_compliant === false
+      ? '<span class="badge badge-danger">✗</span>'
+      : '<span class="badge badge-success">✓</span>';
+
+    const deviation = res.deviation_msg
+      ? `<span class="text-danger small">${escapeHtml(res.deviation_msg)}</span>`
+      : '—';
+
+    const noteIcon = res.note
+      ? `<span class="note-inline" data-idx="${idx}" style="cursor:pointer;" title="Показать заметку">📝</span>`
+      : '—';
+
+    const hasInputs = res.input_data && Object.keys(res.input_data).length > 0;
+    const expandBtn = hasInputs
+      ? `<button class="btn btn-small btn-secondary" data-toggle-inputs="${idx}" title="Входные данные">🔍</button>`
+      : '';
+
+    html += `<tr>
+      <td>${escapeHtml(res.method_name || (res.method_id || '').substring(0, 20))}</td>
+      <td>${res.calculated_value != null ? res.calculated_value.toFixed(2) + (unit ? ' ' + escapeHtml(unit) : '') : '—'}</td>
+      <td class="text-muted">${normStr}</td>
+      <td>${comp}</td>
+      <td>${deviation}</td>
+      <td>${noteIcon}</td>
+      <td>${expandBtn}</td>
+    </tr>`;
+
+    if (hasInputs) {
+      html += `<tr data-inputs-row="${idx}" style="display:none;">
+        <td colspan="7">
+          <div class="text-muted small" style="margin-bottom:4px;">Входные данные:</div>
+          <table class="table-compact" style="width:auto;">
+            <tbody>
+              ${Object.entries(res.input_data).map(([k, v]) =>
+                `<tr><td><strong>${escapeHtml(k)}</strong></td><td>${escapeHtml(String(v))}</td></tr>`
+              ).join('')}
+            </tbody>
+          </table>
+        </td>
+      </tr>`;
+    }
+  });
+
+  html += '</tbody></table></div><div id="resultNotesDetail" class="mt-3"></div>';
+  return html;
+}
+
+// === РЕНДЕР: СИТОВОЙ АНАЛИЗ ===
+function renderSieve(items) {
+  if (!items.length) return '';
+  let html = '<h4 class="mb-3">📊 Зерновой состав</h4><div class="table-wrap"><table><thead><tr><th>Сито, мм</th><th>Проход, %</th><th>Остаток, %</th></tr></thead><tbody>';
+  items.forEach(sa => {
+    html += `<tr>
+      <td>${sa.sieve_size_mm}</td>
+      <td>${sa.passing_pct}</td>
+      <td>${sa.retained_pct != null ? sa.retained_pct : '—'}</td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+  return html;
+}
+
+// === РЕНДЕР: СОСТАВ СМЕСИ ===
+function renderMix(items) {
+  if (!items.length) return '';
+  let html = '<h4 class="mb-3">🧱 Состав смеси</h4><div class="table-wrap"><table><thead><tr><th>Наименование</th><th>%, сверх 100</th><th>%, в 100</th><th>Дозировка / 1000 кг</th><th>Аддитив</th><th>% в битуме</th></tr></thead><tbody>';
+  items.forEach(mc => {
+    html += `<tr>
+      <td>${escapeHtml(mc.material_name || '')}</td>
+      <td>${mc.content_pct != null ? mc.content_pct : '—'}</td>
+      <td>${mc.content_pct_100 != null ? mc.content_pct_100 : '—'}</td>
+      <td>${mc.dosage_per_1000g != null ? mc.dosage_per_1000g : '—'}</td>
+      <td>${mc.is_additive ? `✅ ${escapeHtml(mc.additive_type || '')} ${escapeHtml(mc.additive_name || '')}` : '—'}</td>
+      <td>${mc.additive_pct_in_binder != null ? mc.additive_pct_in_binder + ' %' : '—'}</td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+  return html;
 }
 
 // === EDIT ===
@@ -307,21 +387,22 @@ async function loadEditGroups() {
 async function editProtocol(id) {
   try {
     const full = await api.getProtocolFull(id);
-    const protocol = full.protocol;
-    const sample = full.sample;
+    const protocol = full.protocol || {};
+    const sample = full.sample || {};
 
     document.getElementById('editProtocolId').value = id;
-    document.getElementById('editLabName').value = protocol?.lab_name || '';
-    document.getElementById('editOperatorName').value = protocol?.operator_name || '';
-    document.getElementById('editSampleNumber').value = sample?.sample_number || '';
-    document.getElementById('editCollectionPlace').value = sample?.collection_place || '';
-    document.getElementById('editNote').value = protocol?.note || '';
+    document.getElementById('editLabName').value = protocol.lab_name || '';
+    document.getElementById('editOperatorName').value = protocol.operator_name || '';
+    document.getElementById('editSampleNumber').value = sample.sample_number || '';
+    document.getElementById('editCollectionPlace').value = sample.collection_place || '';
+    document.getElementById('editNote').value = protocol.note || '';
 
-    if (protocol?.test_date) document.getElementById('editTestDate').value = new Date(protocol.test_date).toISOString().split('T')[0];
-    else document.getElementById('editTestDate').value = '';
-
-    if (sample?.collection_date) document.getElementById('editCollectionDate').value = new Date(sample.collection_date).toISOString().split('T')[0];
-    else document.getElementById('editCollectionDate').value = '';
+    document.getElementById('editTestDate').value = protocol.test_date
+      ? new Date(protocol.test_date).toISOString().split('T')[0]
+      : '';
+    document.getElementById('editCollectionDate').value = sample.collection_date
+      ? new Date(sample.collection_date).toISOString().split('T')[0]
+      : '';
 
     const groupSelect = document.getElementById('editGroupSelect');
     groupSelect.innerHTML = '<option value="">-- Без группы --</option>';
@@ -329,7 +410,7 @@ async function editProtocol(id) {
       const opt = document.createElement('option');
       opt.value = g.id;
       opt.textContent = g.name;
-      if (g.id === protocol?.group_id) opt.selected = true;
+      if (g.id === protocol.group_id || g.id === sample.group_id) opt.selected = true;
       groupSelect.appendChild(opt);
     });
 
@@ -454,7 +535,37 @@ function closeViewModal() {
   });
 }
 
-// Экспорт в window (нужно для onclick в HTML)
+// Делегирование клика по иконке заметки и по кнопке раскрытия input_data
+document.addEventListener('click', (e) => {
+  // Заметка результата
+  const noteIcon = e.target.closest('.note-inline');
+  if (noteIcon) {
+    const idx = noteIcon.dataset.idx;
+    // Ищем данные в последнем загруженном протоколе
+    // Проще: храним в data-атрибуте целиком
+    const noteText = noteIcon.dataset.note || '';
+    const methodName = noteIcon.dataset.method || '';
+    const detail = document.getElementById('resultNotesDetail');
+    if (detail) {
+      detail.innerHTML = `<div class="note-block note-result">
+        <span class="note-label">📝 ${escapeHtml(methodName)}</span>
+        <div class="note-content">${escapeHtml(noteText).replace(/\n/g, '<br>')}</div>
+      </div>`;
+    }
+  }
+
+  // Раскрытие input_data
+  const toggleBtn = e.target.closest('[data-toggle-inputs]');
+  if (toggleBtn) {
+    const idx = toggleBtn.dataset.toggleInputs;
+    const row = document.querySelector(`[data-inputs-row="${idx}"]`);
+    if (row) {
+      row.style.display = row.style.display === 'none' ? '' : 'none';
+    }
+  }
+});
+
+// Экспорт в window
 window.viewProtocol = viewProtocol;
 window.downloadPDF = downloadPDF;
 window.completeProtocol = completeProtocol;
