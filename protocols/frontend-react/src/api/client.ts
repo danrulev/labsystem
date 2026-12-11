@@ -50,13 +50,19 @@ export const api = {
     return request<GroupListResponse>(url);
   },
   getGroupById: (id: string) => request<ExperimentGroup>(`/group/${id}`),
-  createGroup: (data: Partial<ExperimentGroup>) =>
+  createGroup: (data: CreateGroupDTO) =>
     request<{ id: string }>('/group', { method: 'POST', body: JSON.stringify(data) }),
-  updateGroup: (id: string, data: Partial<ExperimentGroup>) =>
+  updateGroup: (id: string, data: UpdateGroupDTO) =>
     request<{ status: string }>(`/group/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteGroup: (id: string) =>
     request<{ status: string }>(`/group/${id}`, { method: 'DELETE' }),
 };
 
 // Импорты типов
-import type { Material, GroupListResponse, ExperimentGroup } from './types';
+import type {
+  Material,
+  ExperimentGroup,
+  GroupListResponse,
+  CreateGroupDTO,
+  UpdateGroupDTO,
+} from './types';

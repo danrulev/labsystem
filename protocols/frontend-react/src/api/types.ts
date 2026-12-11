@@ -34,3 +34,18 @@ export interface GroupListResponse {
   items: ExperimentGroup[];
   meta: PaginatedMeta;
 }
+
+export interface CreateGroupDTO {
+  name: string;
+  project_name: string;
+  material_id: string;
+  object_type?: string;
+  customer?: string;
+  contract_number?: string;
+  status?: string;
+  responsible_person_name?: string;
+  location?: string;
+  description?: string;
+}
+
+export type UpdateGroupDTO = Partial<CreateGroupDTO>;
