@@ -35,13 +35,26 @@
 .secondaryBtn:hover:not(:disabled) { background: #f6f8fb; }
 .secondaryBtn:disabled { opacity: 0.5; cursor: not-allowed; }
 
+.dangerBtn {
+  background: #dc2626;
+  color: #fff;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+.dangerBtn:hover { background: #b91c1c; }
+
 .filterCard {
   background: #fff;
   border: 1px solid #e4e8ee;
   border-radius: 14px;
   padding: 20px;
   margin-bottom: 16px;
-  box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .filterRow { display: flex; gap: 16px; flex-wrap: wrap; }
 .formGroup { display: flex; flex-direction: column; gap: 6px; }
@@ -50,7 +63,8 @@
   font-weight: 600;
   color: #0f172a;
 }
-.formGroup select {
+.formGroup select,
+.formGroup input {
   padding: 8px 12px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -64,7 +78,7 @@
   border: 1px solid #e4e8ee;
   border-radius: 14px;
   padding: 20px;
-  box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .tableWrap {
@@ -96,6 +110,30 @@
 }
 .table tbody tr:last-child td { border-bottom: none; }
 .table tbody tr:hover { background: #f6f8fb; }
+
+.actions { display: flex; gap: 6px; flex-wrap: nowrap; }
+
+.iconBtn {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.18s;
+}
+.iconBtn:hover { background: #f6f8fb; }
+
+.iconBtnDanger {
+  background: #fff;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.18s;
+}
+.iconBtnDanger:hover { background: #fef2f2; }
 
 .badge {
   display: inline-flex;

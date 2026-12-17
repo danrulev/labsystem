@@ -1,4 +1,6 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../Toast/ToastContext';
 import styles from './Layout.module.css';
 
 const NAV = [
@@ -10,13 +12,23 @@ const NAV = [
 ];
 
 export default function Sidebar() {
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const toast = useToast();
+
+  async function handleLogout() {
+    await logout();
+    toast.success('Выход выполнен');
+    navigate('/login', { replace: true });
+  }
+
   return (
     <aside className={styles.sidebar}>
       <div className={styles.sidebarHeader}>
         <h1>🧪 ЛабСистема</h1>
         <p>Лабораторная система</p>
       </div>
-      <nav>
+      <nav style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
         <ul className={styles.nav}>
           {NAV.map(item => (
             <li key={item.to} className={styles.navItem}>
@@ -31,6 +43,26 @@ export default function Sidebar() {
             </li>
           ))}
         </ul>
+
+        {/* Информация о пользователе */}
+        <div className={styles.userInfo}>
+          <div className={styles.userAvatar}>
+            {(user?.name || user?.email || '?')[0].toUpperCase()}
+          </div>
+          <div className={styles.userDetails}>
+            <div className={styles.userName}>
+              {user?.name || user?.email || 'Пользователь'}
+            </div>
+            <div className={styles.userRole}>{user?.role || 'Сотрудник'}</div>
+          </div>
+          <button
+            className={styles.logoutBtn}
+            onClick={handleLogout}
+            title="Выйти"
+          >
+            🚪
+          </button>
+        </div>
       </nav>
     </aside>
   );

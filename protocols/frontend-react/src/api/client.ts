@@ -25,9 +25,6 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   if (res.status === 401) {
     localStorage.removeItem('access_token');
     localStorage.removeItem('user_info');
-    if (!window.location.pathname.includes('/login')) {
-      window.location.href = '/login';
-    }
     throw new ApiError('Сессия истекла', 401);
   }
 
@@ -40,7 +37,36 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return res.json() as Promise<T>;
 }
 
+// Импорты типов
+import type {
+  Material,
+  ExperimentGroup,
+  GroupListResponse,
+  CreateGroupDTO,
+  UpdateGroupDTO,
+  Protocol,
+  Sample,
+  User,
+} from './types';
+
+
 export const api = {
+  register: (name: string, email: string, password: string) =>
+  request<{ status: string }>('/auth/sign-up', {
+    method: 'POST',
+    body: JSON.stringify({ name, email, password }),
+  }),
+  
+  login: (email: string, password: string) =>
+    request<{ access_token: string }>('/auth/sign-in', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+    logout: () =>
+    request<{ status: string }>('/auth/logout', { method: 'POST' }),
+  getMe: () => request<User>('/auth/me'),
+
   // Материалы
   getMaterials: () => request<Material[]>('/materials'),
 
@@ -56,13 +82,39 @@ export const api = {
     request<{ status: string }>(`/group/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteGroup: (id: string) =>
     request<{ status: string }>(`/group/${id}`, { method: 'DELETE' }),
+
+  // Протоколы
+  getProtocolsByGroup: (groupId: string) =>
+    request<Protocol[]>(`/protocol/groups/${groupId}`),
+  getProtocolFull: (id: string) =>
+    request<any>(`/protocol/full/${id}`),
+  downloadProtocolPDF: (id: string) =>
+    requestBlob(`/report/protocol/${id}/pdf`),
+
+  // Пробы
+  getSamplesByGroup: (groupId: string) =>
+    request<Sample[]>(`/sample/group/${groupId}`),
+
+  // PDF группы
+  downloadGroupPDF: (id: string) =>
+    requestBlob(`/report/group/${id}/pdf`),
 };
 
-// Импорты типов
-import type {
-  Material,
-  ExperimentGroup,
-  GroupListResponse,
-  CreateGroupDTO,
-  UpdateGroupDTO,
-} from './types';
+async function requestBlob(endpoint: string): Promise<Blob> {
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${endpoint}`, { headers });
+
+  if (res.status === 401) {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('user_info');
+    throw new ApiError('Сессия истекла', 401);
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new ApiError(err.error || err.message || `HTTP ${res.status}`, res.status);
+  }
+  return res.blob();
+}

@@ -1,0 +1,31 @@
+.body {
+  font-size: 14px;
+  color: #0f172a;
+  line-height: 1.5;
+}
+
+.dangerBtn {
+  background: #dc2626;
+  color: #fff;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+.dangerBtn:hover { background: #b91c1c; }
+
+.secondaryBtn {
+  background: #fff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+.secondaryBtn:hover { background: #f6f8fb; }
