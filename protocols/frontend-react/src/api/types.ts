@@ -196,8 +196,9 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role?: string;
+  role?: string;          // ← добавить, если ещё нет
   created_at?: string;
+  updated_at?: string;
 }
 
 // === ПРОТОКОЛЫ (расширенные) ===
@@ -250,3 +251,12 @@ export interface CreateProtocolRequest {
   note: string;
   results: CreateResultDTO[];
 }
+
+export interface CreateUserDTO {
+  name: string;
+  email: string;
+  password: string;
+  role: string;
+}
+
+export type UpdateUserDTO = Partial<CreateUserDTO>;

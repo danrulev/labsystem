@@ -11,10 +11,16 @@ const NAV = [
   { to: '/settings', icon: '⚙️', label: 'Настройки' },
 ];
 
+const ADMIN_NAV = [
+  { to: '/users', icon: '👥', label: 'Пользователи' },
+];
+
 export default function Sidebar() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const toast = useToast();
+
+  const isAdmin = user?.role === 'admin';
 
   async function handleLogout() {
     await logout();
@@ -42,9 +48,20 @@ export default function Sidebar() {
               </NavLink>
             </li>
           ))}
+          {isAdmin && ADMIN_NAV.map(item => (
+            <li key={item.to} className={styles.navItem}>
+              <NavLink
+                to={item.to}
+                className={({ isActive }) =>
+                  `${styles.navLink} ${isActive ? styles.navLinkActive : ''}`
+                }
+              >
+                {item.icon} {item.label}
+              </NavLink>
+            </li>
+          ))}
         </ul>
 
-        {/* Информация о пользователе */}
         <div className={styles.userInfo}>
           <div className={styles.userAvatar}>
             {(user?.name || user?.email || '?')[0].toUpperCase()}

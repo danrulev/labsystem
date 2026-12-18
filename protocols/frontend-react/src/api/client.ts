@@ -73,6 +73,9 @@ import type {
   UpdateSampleDTO,
   CreateProtocolForSampleDTO,
   User,
+  CreateUserDTO,
+  UpdateUserDTO,
+  PaginatedMeta,
 } from './types';
 
 export interface Standard {
@@ -173,6 +176,20 @@ export const api = {
   deleteProtocol: (id: string) =>
     request<any>(`/protocol/${id}`, { method: 'DELETE' }),
   downloadProtocolPDF: (id: string) => requestBlob(`/report/protocol/${id}/pdf`),
+
+  getUsers: (params: string = '') => {
+    const url = params ? `/users?${params}` : '/users';
+    return request<{ items: User[]; meta: PaginatedMeta }>(url);
+  },
+  getUserById: (id: string) => request<User>(`/users/${id}`),
+  createUser: (data: CreateUserDTO) =>
+    request<User>('/users', { method: 'POST', body: JSON.stringify(data) }),
+  updateUser: (id: string, data: UpdateUserDTO) =>
+    request<User>(`/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  updateUserRole: (id: string, role: string) =>
+    request<{ status: string }>(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role }) }),
+  deleteUser: (id: string) =>
+    request<{ status: string }>(`/users/${id}`, { method: 'DELETE' }),
 
   // Образцы
   getSamples: (params: string = '') => {
