@@ -2,10 +2,11 @@ package service
 
 import (
 	"context"
+	"time"
+
 	"desktop_lab/internal/config"
 	contextkeys "desktop_lab/internal/contextKey"
 	"desktop_lab/internal/models"
-	"time"
 
 	"go.uber.org/zap"
 )
@@ -69,6 +70,7 @@ type ExperimentGroupRepo interface {
 
 // SampleRepo управляет пробами
 type SampleRepo interface {
+	GetList(ctx context.Context, filter models.SampleListFilter) ([]models.Sample, int64, error)
 	Create(ctx context.Context, full models.SampleFull) error
 	GetByID(ctx context.Context, id string) (models.Sample, error)
 	GetFull(ctx context.Context, id string) (models.SampleFull, error)
@@ -81,6 +83,7 @@ type SampleRepo interface {
 type ProtocolRepo interface {
 	CreateFull(ctx context.Context, protocol models.Protocol, results []models.TestResult) error
 	CreateWithSample(ctx context.Context, sample models.SampleFull, protocol models.Protocol, results []models.TestResult) error
+	CreateForSample(ctx context.Context, protocol models.Protocol, results []models.TestResult) error
 	GetByID(ctx context.Context, id string) (models.Protocol, error)
 	GetByGroupID(ctx context.Context, groupID string) ([]models.Protocol, error)
 	GetResultsByProtocolID(ctx context.Context, protocolID string) ([]models.TestResult, error)

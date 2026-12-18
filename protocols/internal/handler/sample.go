@@ -1,30 +1,23 @@
 package handler
 
 import (
-	"desktop_lab/internal/models"
 	"net/http"
+
+	"desktop_lab/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
 
 func (h *Handler) initSampleRoutes(api *gin.RouterGroup) {
-	// Проба требуют аутентификации
 	auth := api.Group("/sample")
 	auth.Use(h.authMiddleware)
 	{
-		// Создание пробы - техник, инженер, админ
 		auth.POST("/", h.createSample)
-
-		// Получение пробы по ID - техник, инженер, админ, клиент (только чтение)
+		auth.GET("/", h.getSampleList) // ← NEW
 		auth.GET("/:id", h.getSampleByID)
-
-		// Обновление пробы - техник, инженер, админ
+		auth.GET("/:id/full", h.getSampleFull) // ← NEW
 		auth.PUT("/:id", h.updateSample)
-
-		// Удаление пробы - только админ и инженер
 		auth.DELETE("/:id", h.deleteSample)
-
-		// Получение проб группы - техник, инженер, админ
 		auth.GET("/group/:groupID", h.getSamplesByGroupID)
 	}
 }
@@ -35,27 +28,48 @@ func (h *Handler) createSample(c *gin.Context) {
 		h.newErrorResponse(c, http.StatusBadRequest, "createSample", "invalid data", err)
 		return
 	}
-
-	groupID := c.PostForm("group_id")
-	if groupID == "" {
-		// Пробуем получить из JSON если не в form
-		var req struct {
-			GroupID string `json:"group_id"`
-		}
-		if err := c.BindJSON(&req); err != nil || req.GroupID == "" {
-			h.newErrorResponse(c, http.StatusBadRequest, "createSample", "group_id is required", err)
-			return
-		}
-		groupID = req.GroupID
+	if dto.GroupID == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "createSample", "group_id is required", nil)
+		return
 	}
-
-	sample, err := h.sample.CreateSample(c.Request.Context(), dto, groupID)
+	sample, err := h.sample.CreateSample(c.Request.Context(), dto, dto.GroupID)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createSample", "service error", err)
 		return
 	}
-
 	c.JSON(http.StatusCreated, sample)
+}
+
+func (h *Handler) getSampleList(c *gin.Context) {
+	var filter models.SampleListFilter
+	if err := c.BindQuery(&filter); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "getSampleList", "invalid query", err)
+		return
+	}
+	data, err := h.sample.GetList(c.Request.Context(), filter)
+	if err != nil {
+		h.newErrorResponse(c, http.StatusInternalServerError, "getSampleList", "service error", err)
+		return
+	}
+	c.JSON(http.StatusOK, data)
+}
+
+func (h *Handler) getSampleFull(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "getSampleFull", "sample id is required", nil)
+		return
+	}
+	full, err := h.sample.GetSampleFull(c.Request.Context(), id)
+	if err != nil {
+		h.newErrorResponse(c, http.StatusInternalServerError, "getSampleFull", "service error", err)
+		return
+	}
+	if full.Sample.ID == "" {
+		h.newErrorResponse(c, http.StatusNotFound, "getSampleFull", "sample not found", nil)
+		return
+	}
+	c.JSON(http.StatusOK, full)
 }
 
 // getSampleByID возвращает пробу по ID

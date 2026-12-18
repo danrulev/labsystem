@@ -39,6 +39,7 @@ type Sample struct {
 }
 
 type CreateSampleDTO struct {
+	GroupID         string            `json:"group_id"`
 	SampleNumber    string            `json:"sample_number"`
 	MaterialID      string            `json:"material_id"`
 	CollectionDate  *time.Time        `json:"collection_date,omitempty"`
@@ -134,4 +135,15 @@ type SampleFull struct {
 	Sample        Sample          `json:"sample"`
 	SieveAnalyses []SieveAnalysis `json:"sieve_analyses"`
 	MixComponents []MixComponent  `json:"mix_components"`
+}
+
+type SampleListFilter struct {
+	GroupID    *string `form:"group_id"`
+	MaterialID *string `form:"material_id"`
+	Paginated
+}
+
+type SampleListResponse struct {
+	Items []Sample          `json:"items"`
+	Meta  PaginatedMetadata `json:"meta"`
 }

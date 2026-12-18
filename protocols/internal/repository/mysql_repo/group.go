@@ -135,9 +135,9 @@ func (r *ExperimentGroupRepo) GetList(ctx context.Context, p models.GroupListFil
 		filterArgs = append(filterArgs, *p.Status)
 	}
 
-	if p.Material != nil && *p.Material != "" {
-		filterFields = append(filterFields, "material_id IN (SELECT id FROM materials WHERE name LIKE ?)")
-		filterArgs = append(filterArgs, "%"+*p.Material+"%")
+	if p.MaterialID != nil && *p.MaterialID != "" {
+		filterFields = append(filterFields, "material_id = ?")
+		filterArgs = append(filterArgs, *p.MaterialID)
 	}
 
 	var whereClause string

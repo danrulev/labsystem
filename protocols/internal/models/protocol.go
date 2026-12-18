@@ -60,6 +60,14 @@ type CreateResultDTO struct {
 	Note      string            `json:"note,omitempty"`
 }
 
+type CreateProtocolForSampleRequest struct {
+	LabName       string            `json:"lab_name"`
+	OperatorName  string            `json:"operator_name"`
+	Note          string            `json:"note"`
+	ContextParams map[string]string `json:"context_params,omitempty"` // ← NEW
+	Results       []CreateResultDTO `json:"results"`
+}
+
 type FullProtocolResponse struct {
 	Protocol Protocol     `json:"protocol" db:"-"`
 	Results  []TestResult `json:"results" db:"-"`

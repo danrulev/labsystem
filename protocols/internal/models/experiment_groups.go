@@ -47,7 +47,7 @@ type GroupSummary struct {
 
 type GroupListFilter struct {
 	Name        *string `form:"name"`
-	Material    *string `form:"material"`
+	MaterialID  *string `form:"material_id"`
 	ProjectName *string `form:"project_name"`
 	ObjectType  *string `form:"object_type"`
 	Customer    *string `form:"customer"`

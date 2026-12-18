@@ -1,33 +1,27 @@
 package handler
 
 import (
-	"desktop_lab/internal/models"
 	"net/http"
+	"strings"
+
+	"desktop_lab/internal/models"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
 
 func (h *Handler) initProtocolRoutes(api *gin.RouterGroup) {
-	// Протоколы требуют аутентификации
 	auth := api.Group("/protocol")
 	auth.Use(h.authMiddleware)
 	{
-		// Создание протокола - инженер, админ
 		auth.POST("/", h.createProtocol)
-		// Чтение списка - все аутентифицированные
+		auth.POST("/sample/:sampleID", h.createProtocolForSample) // ← NEW
 		auth.GET("/", h.getProtocolList)
-		// Полное чтение - все аутентифицированные
 		auth.GET("/full/:id", h.getProtocolFull)
-		// По группе - все аутентифицированные
 		auth.GET("/groups/:id", h.getProtocolsByGroupID)
-		// Сводка группы - все аутентифицированные
 		auth.GET("/summary/:id", h.getGroupSummary)
-		// Обновление статуса - инженер, админ
 		auth.PUT("/:id/status", h.updateProtocolStatus)
-		// Обновление протокола - инженер, админ
 		auth.PUT("/:id", h.updateProtocol)
-		// Удаление - только инженер и админ
 		auth.DELETE("/:id", h.deleteProtocol)
 	}
 }
@@ -46,6 +40,32 @@ func (h *Handler) createProtocol(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"id": protocol.ID})
+}
+
+func (h *Handler) createProtocolForSample(c *gin.Context) {
+	sampleID := c.Param("sampleID")
+	if sampleID == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolForSample", "sample id is required", nil)
+		return
+	}
+
+	var req models.CreateProtocolForSampleRequest
+	if err := c.BindJSON(&req); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolForSample", "invalid data", err)
+		return
+	}
+
+	protocol, err := h.protocol.CreateProtocolForSample(c.Request.Context(), sampleID, req)
+	if err != nil {
+		if strings.Contains(err.Error(), "sample not found") {
+			h.newErrorResponse(c, http.StatusNotFound, "createProtocolForSample", "sample not found", err)
+			return
+		}
+		h.newErrorResponse(c, http.StatusInternalServerError, "createProtocolForSample", "service error", err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{"id": protocol.ID, "protocol_number": protocol.ProtocolNumber})
 }
 
 func (h *Handler) getProtocolList(c *gin.Context) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"desktop_lab/internal/models"
@@ -28,6 +29,119 @@ const sampleColumns = `id, group_id, material_id, sample_number, collection_plac
 	weight_grams, color, batch_number, manufacturer,
 	mix_type, recipe_number, object_name, standard_code,
 	created_at, updated_at`
+
+func (r *SampleRepo) GetList(ctx context.Context, filter models.SampleListFilter) ([]models.Sample, int64, error) {
+	if filter.Limit <= 0 || filter.Limit > 1000 {
+		filter.Limit = 50
+	}
+	if filter.Offset < 0 {
+		filter.Offset = 0
+	}
+
+	var fields []string
+	var args []interface{}
+	if filter.GroupID != nil && *filter.GroupID != "" {
+		fields = append(fields, "group_id = ?")
+		args = append(args, *filter.GroupID)
+	}
+	if filter.MaterialID != nil && *filter.MaterialID != "" {
+		fields = append(fields, "material_id = ?")
+		args = append(args, *filter.MaterialID)
+	}
+	where := ""
+	if len(fields) > 0 {
+		where = " WHERE " + strings.Join(fields, " AND ")
+	}
+
+	var total int64
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM samples"+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []models.Sample{}, 0, nil
+	}
+
+	selArgs := append([]interface{}{}, args...)
+	selArgs = append(selArgs, filter.Limit, filter.Offset)
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+sampleColumns+` FROM samples`+where+` ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+		selArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	out := make([]models.Sample, 0, filter.Limit)
+	for rows.Next() {
+		s := models.Sample{ContextParams: map[string]string{}}
+		var collDateStr, rawJSON, createdAt, updatedAt string
+		var photoURL, shape, color, batchNum, manufacturer sql.NullString
+		var lengthMM, widthMM, heightMM, weightGrams sql.NullFloat64
+		var mixType, recipeNumber, objectName, standardCode sql.NullString
+
+		if err := rows.Scan(
+			&s.ID, &s.GroupID, &s.MaterialID, &s.SampleNumber, &s.CollectionPlace, &collDateStr,
+			&rawJSON, &s.Note, &photoURL, &lengthMM, &widthMM, &heightMM, &shape,
+			&weightGrams, &color, &batchNum, &manufacturer,
+			&mixType, &recipeNumber, &objectName, &standardCode,
+			&createdAt, &updatedAt,
+		); err != nil {
+			return nil, 0, fmt.Errorf("failed to scan sample: %w", err)
+		}
+		s.CreatedAt, _ = parseTime(createdAt)
+		if updatedAt != "" {
+			s.UpdatedAt, _ = parseTime(updatedAt)
+		}
+		s.CollectionDate, _ = parseTime(collDateStr)
+
+		if photoURL.Valid {
+			s.PhotoURL = photoURL.String
+		}
+		if lengthMM.Valid {
+			s.LengthMM = &lengthMM.Float64
+		}
+		if widthMM.Valid {
+			s.WidthMM = &widthMM.Float64
+		}
+		if heightMM.Valid {
+			s.HeightMM = &heightMM.Float64
+		}
+		if shape.Valid {
+			s.Shape = shape.String
+		}
+		if weightGrams.Valid {
+			s.WeightGrams = &weightGrams.Float64
+		}
+		if color.Valid {
+			s.Color = color.String
+		}
+		if batchNum.Valid {
+			s.BatchNumber = batchNum.String
+		}
+		if manufacturer.Valid {
+			s.Manufacturer = manufacturer.String
+		}
+		if mixType.Valid {
+			s.MixType = mixType.String
+		}
+		if recipeNumber.Valid {
+			s.RecipeNumber = recipeNumber.String
+		}
+		if objectName.Valid {
+			s.ObjectName = objectName.String
+		}
+		if standardCode.Valid {
+			s.StandardCode = standardCode.String
+		}
+		_ = s.FromJSON(rawJSON)
+
+		out = append(out, s)
+	}
+	if rows.Err() != nil {
+		return nil, 0, rows.Err()
+	}
+	return out, total, nil
+}
 
 // CreateWithChildren — атомарно создаёт пробу + ситовой анализ + состав смеси.
 func (r *SampleRepo) Create(ctx context.Context, full models.SampleFull) error {
@@ -283,7 +397,7 @@ func (r *SampleRepo) GetByGroupID(ctx context.Context, groupID string) ([]models
 	return samples, nil
 }
 
-func (r *SampleRepo) GetList(ctx context.Context, groupID string) ([]models.Sample, error) {
+func (r *SampleRepo) GetListByGroup(ctx context.Context, groupID string) ([]models.Sample, error) {
 	log := logQuery(ctx, r.log, "SELECT", "samples", zap.String("group_id", groupID))
 	log.Debug("fetching samples for group")
 

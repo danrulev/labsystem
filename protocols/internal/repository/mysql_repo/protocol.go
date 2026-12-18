@@ -3,11 +3,12 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
+
+	"desktop_lab/internal/models"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -25,7 +26,8 @@ func NewProtocolRepo(db *sqlx.DB, log *zap.Logger) *ProtocolRepo {
 
 // CreateFull создает протокол и результаты в одной транзакции с batch insert
 func (r *ProtocolRepo) CreateFull(ctx context.Context, protocol models.Protocol, results []models.TestResult) error {
-	log := logQuery(ctx, r.log, "INSERT (TX)", "protocols + test_results",
+	log := logQuery(
+		ctx, r.log, "INSERT (TX)", "protocols + test_results",
 		zap.String("protocol_id", protocol.ID),
 		zap.String("protocol_number", protocol.ProtocolNumber),
 		zap.String("sample_id", protocol.SampleID),
@@ -63,7 +65,8 @@ func (r *ProtocolRepo) CreateFull(ctx context.Context, protocol models.Protocol,
 	protocol.CreatedAt = nowUTC
 	protocol.UpdatedAt = nowUTC
 
-	_, err = tx.ExecContext(ctx,
+	_, err = tx.ExecContext(
+		ctx,
 		`INSERT INTO protocols (id, sample_id, protocol_number, lab_name, operator_name, test_date, status, note, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		protocol.ID, protocol.SampleID, protocol.ProtocolNumber, protocol.LabName,
@@ -116,7 +119,8 @@ func (r *ProtocolRepo) CreateFull(ctx context.Context, protocol models.Protocol,
 				compliant = &v
 			}
 
-			_, err = resultStmt.ExecContext(ctx,
+			_, err = resultStmt.ExecContext(
+				ctx,
 				res.ID, res.ProtocolID, res.MethodID, inputJSON, calcVal,
 				res.AppliedLimitID, compliant, res.DeviationMsg, res.Note, nowStr,
 			)
@@ -145,7 +149,8 @@ func (r *ProtocolRepo) CreateFull(ctx context.Context, protocol models.Protocol,
 // Обеспечивает атомарность: либо создаются все записи, либо ни одной.
 // Принимает уже подготовленные результаты с вычисленными значениями.
 func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.SampleFull, protocol models.Protocol, results []models.TestResult) error {
-	log := logQuery(ctx, r.log, "INSERT (TX)", "samples + protocols + test_results",
+	log := logQuery(
+		ctx, r.log, "INSERT (TX)", "samples + protocols + test_results",
 		zap.String("sample_id", sample.Sample.ID),
 		zap.String("protocol_id", protocol.ID),
 		zap.String("protocol_number", protocol.ProtocolNumber),
@@ -190,7 +195,8 @@ func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.Sampl
 		return fmt.Errorf("failed to marshal sample context: %w", err)
 	}
 
-	_, err = tx.ExecContext(ctx,
+	_, err = tx.ExecContext(
+		ctx,
 		`INSERT INTO samples (id, group_id, material_id, sample_number, collection_place, collection_date, context_params, note,
 		                      photo_url, length_mm, width_mm, height_mm, shape, weight_grams, color, batch_number, manufacturer,
 		                      mix_type, recipe_number, object_name, standard_code,
@@ -281,7 +287,8 @@ func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.Sampl
 			if mc.IsAdditive {
 				isAdditive = 1
 			}
-			if _, execErr := mixStmt.ExecContext(ctx,
+			if _, execErr := mixStmt.ExecContext(
+				ctx,
 				id, sample.Sample.ID, materialID, mc.MaterialName,
 				contentPct, contentPct100, dosage, isAdditive,
 				nullString(mc.AdditiveType), nullString(mc.AdditiveName), additivePct,
@@ -294,7 +301,8 @@ func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.Sampl
 	}
 
 	// 2. Создаем протокол (Protocol)
-	_, err = tx.ExecContext(ctx,
+	_, err = tx.ExecContext(
+		ctx,
 		`INSERT INTO protocols (id, sample_id, protocol_number, lab_name, operator_name, test_date, status, note, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		protocol.ID, protocol.SampleID, protocol.ProtocolNumber, protocol.LabName,
@@ -349,7 +357,8 @@ func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.Sampl
 				compliant = &v
 			}
 
-			_, execErr := resultStmt.ExecContext(ctx,
+			_, execErr := resultStmt.ExecContext(
+				ctx,
 				resultID, res.ProtocolID, res.MethodID, inputJSON, calcVal,
 				res.AppliedLimitID, compliant, res.DeviationMsg, res.Note, nowStr,
 			)
@@ -375,6 +384,97 @@ func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.Sampl
 	return nil
 }
 
+// CreateForSample создает протокол и результаты для существующей пробы.
+func (r *ProtocolRepo) CreateForSample(ctx context.Context, protocol models.Protocol, results []models.TestResult) error {
+	log := logQuery(
+		ctx, r.log, "INSERT (TX)", "protocols + test_results",
+		zap.String("protocol_id", protocol.ID),
+		zap.String("protocol_number", protocol.ProtocolNumber),
+		zap.String("sample_id", protocol.SampleID),
+		zap.Int("results_count", len(results)),
+	)
+	log.Info("starting protocol creation for existing sample")
+
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			if rbErr := tx.Rollback(); rbErr != nil {
+				log.Error("transaction rollback failed", zap.Error(rbErr))
+			}
+		}
+	}()
+
+	nowUTC := time.Now().UTC()
+	nowStr := nowUTC.Format(timeLayout)
+	testDate := protocol.TestDate.Format(timeLayout)
+
+	_, err = tx.ExecContext(
+		ctx,
+		`INSERT INTO protocols (id, sample_id, protocol_number, lab_name, operator_name, test_date, status, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		protocol.ID, protocol.SampleID, protocol.ProtocolNumber, protocol.LabName,
+		protocol.OperatorName, testDate, protocol.Status, protocol.Note, nowStr, nowStr,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to insert protocol: %w", err)
+	}
+
+	if len(results) > 0 {
+		resultStmt, prepErr := tx.PrepareContext(ctx,
+			`INSERT INTO test_results 
+             (id, protocol_id, method_id, input_data, calculated_value, applied_limit_id, is_compliant, deviation_msg, note, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		if prepErr != nil {
+			return fmt.Errorf("failed to prepare result statement: %w", prepErr)
+		}
+		defer resultStmt.Close()
+
+		for _, res := range results {
+			resultID := uuid.New().String()
+			res.ID = resultID
+			res.ProtocolID = protocol.ID
+			res.CreatedAt = nowUTC
+
+			inputJSON := "{}"
+			if len(res.InputData) > 0 {
+				b, marshalErr := json.Marshal(res.InputData)
+				if marshalErr != nil {
+					return fmt.Errorf("failed to marshal input data: %w", marshalErr)
+				}
+				inputJSON = string(b)
+			}
+
+			var compliant *int
+			if res.IsCompliant != nil {
+				v := 0
+				if *res.IsCompliant {
+					v = 1
+				}
+				compliant = &v
+			}
+
+			if _, execErr := resultStmt.ExecContext(
+				ctx,
+				resultID, res.ProtocolID, res.MethodID, inputJSON, res.CalculatedValue,
+				res.AppliedLimitID, compliant, res.DeviationMsg, res.Note, nowStr,
+			); execErr != nil {
+				return fmt.Errorf("failed to insert result for method %s: %w", res.MethodID, execErr)
+			}
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	log.Info("protocol and results created for sample successfully",
+		zap.String("protocol_number", protocol.ProtocolNumber),
+		zap.Int("results_inserted", len(results)))
+	return nil
+}
+
 // GetByID загружает протокол с данными пробы
 func (r *ProtocolRepo) GetByID(ctx context.Context, id string) (models.Protocol, error) {
 	log := logQuery(ctx, r.log, "SELECT", "protocols",
@@ -384,7 +484,8 @@ func (r *ProtocolRepo) GetByID(ctx context.Context, id string) (models.Protocol,
 	p := models.Protocol{}
 	var testDateStr, createdAt, updatedAt string
 
-	err := r.db.QueryRowContext(ctx,
+	err := r.db.QueryRowContext(
+		ctx,
 		`SELECT id, sample_id, protocol_number, lab_name, operator_name, test_date, status, note, created_at, updated_at 
 		 FROM protocols WHERE id = ?`, id,
 	).Scan(&p.ID, &p.SampleID, &p.ProtocolNumber, &p.LabName, &p.OperatorName, &testDateStr, &p.Status, &p.Note, &createdAt, &updatedAt)
@@ -426,7 +527,8 @@ func (r *ProtocolRepo) GetResultsByProtocolID(ctx context.Context, protocolID st
 		zap.String("protocol_id", protocolID))
 	log.Debug("fetching test results for protocol")
 
-	rows, err := r.db.QueryContext(ctx,
+	rows, err := r.db.QueryContext(
+		ctx,
 		`SELECT id, method_id, input_data, calculated_value, applied_limit_id, is_compliant, deviation_msg, note, created_at 
 		 FROM test_results WHERE protocol_id = ?`,
 		protocolID,
@@ -649,7 +751,8 @@ func (r *ProtocolRepo) GetList(ctx context.Context, filter models.ProtocolListFi
 		return nil, 0, fmt.Errorf("rows iteration error: %w", err)
 	}
 
-	log.Debug("protocols retrieved successfully",
+	log.Debug(
+		"protocols retrieved successfully",
 		zap.Int("returned_count", len(protocols)),
 		zap.Int64("total_count", total),
 	)
@@ -770,7 +873,8 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	}
 
 	// 6. Ситовой анализ
-	sieveRows, sieveErr := r.db.QueryContext(ctx,
+	sieveRows, sieveErr := r.db.QueryContext(
+		ctx,
 		`SELECT id, sample_id, sieve_size_mm, passing_pct, retained_pct, sort_order, created_at
 		 FROM sieve_analyses WHERE sample_id = ? ORDER BY sort_order ASC, sieve_size_mm DESC`,
 		full.Sample.ID,
@@ -800,7 +904,8 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	}
 
 	// 7. Состав смеси
-	mixRows, mixErr := r.db.QueryContext(ctx,
+	mixRows, mixErr := r.db.QueryContext(
+		ctx,
 		`SELECT id, sample_id, material_id, material_name, content_pct, content_pct_100,
 		        dosage_per_1000g, is_additive, additive_type, additive_name,
 		        additive_pct_in_binder, sort_order, created_at
@@ -942,7 +1047,8 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 }
 
 func (r *ProtocolRepo) UpdateProtocol(ctx context.Context, id string, req models.UpdateProtocolRequest) error {
-	log := logQuery(ctx, r.log, "UPDATE (TX)", "protocols + samples",
+	log := logQuery(
+		ctx, r.log, "UPDATE (TX)", "protocols + samples",
 		zap.String("protocol_id", id),
 		zap.Bool("lab_name_provided", req.LabName != nil),
 		zap.Bool("operator_provided", req.OperatorName != nil),
