@@ -22,17 +22,19 @@ type DatabaseSwitcher interface {
 
 // Handler содержит все обработчики HTTP-запросов.
 type Handler struct {
-	log             *zap.Logger
-	auth            *service.AuthService
-	dimension       *service.DimensionService
-	material        *service.MaterialService
-	profile         *service.ProfileService
-	group           *service.ExperimentGroupService
-	protocol        *service.ProtocolService
-	report          *service.ReportService
-	sample          *service.SampleService
-	standard        *service.StandardService
-	qualityControl  *service.QualityControlService
+	log            *zap.Logger
+	auth           *service.AuthService
+	dimension      *service.DimensionService
+	material       *service.MaterialService
+	profile        *service.ProfileService
+	group          *service.ExperimentGroupService
+	protocol       *service.ProtocolService
+	report         *service.ReportService
+	sample         *service.SampleService
+	standard       *service.StandardService
+	qualityControl *service.QualityControlService
+	user           *service.UserService
+
 	appRef          DatabaseSwitcher
 	frontendDir     string // ← путь к dist/ (например, "frontend-react/dist")
 	refreshTokenTTL time.Duration
@@ -51,6 +53,7 @@ func NewHandler(
 	sample *service.SampleService,
 	standard *service.StandardService,
 	qualityControl *service.QualityControlService,
+	user *service.UserService,
 	appRef DatabaseSwitcher,
 	log *zap.Logger,
 	refreshTokenTTL time.Duration,
@@ -68,6 +71,7 @@ func NewHandler(
 		sample:          sample,
 		standard:        standard,
 		qualityControl:  qualityControl,
+		user:            user,
 		appRef:          appRef,
 		frontendDir:     "frontend-react/dist", // ← путь к собранному React
 		log:             log,
@@ -104,6 +108,7 @@ func (h *Handler) Init() *gin.Engine {
 	h.initReportRoutes(api)
 	h.initDBRoutes(api)
 	h.initProfileRoutes(api)
+	h.initUserRoutes(api)
 
 	// Frontend routes (SPA)
 	router.NoRoute(h.serveFrontend)

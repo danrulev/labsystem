@@ -178,3 +178,29 @@ func getRefreshToken(c *gin.Context) (string, error) {
 
 	return tokenID, nil
 }
+
+// requireRole проверяет, что у пользователя есть одна из указанных ролей.
+func (h *Handler) requireRole(roles ...string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, err := getUserID(c)
+		if err != nil {
+			h.newErrorResponse(c, http.StatusUnauthorized, "requireRole", "Требуется авторизация", err)
+			return
+		}
+
+		user, err := h.user.GetByID(c.Request.Context(), userID)
+		if err != nil {
+			h.newErrorResponse(c, http.StatusInternalServerError, "requireRole", "service error", err)
+			return
+		}
+
+		for _, role := range roles {
+			if user.Role == role {
+				c.Next()
+				return
+			}
+		}
+
+		h.newErrorResponse(c, http.StatusForbidden, "requireRole", "Недостаточно прав", nil)
+	}
+}
