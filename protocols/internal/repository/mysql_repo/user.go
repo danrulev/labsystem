@@ -3,10 +3,11 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
 	"fmt"
 	"strings"
 	"time"
+
+	"desktop_lab/internal/models"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
@@ -23,13 +24,14 @@ func NewUserRepo(db *sqlx.DB, log *zap.Logger) *UserRepo {
 
 func (r *UserRepo) Create(ctx context.Context, user models.User) error {
 	log := logQuery(ctx, r.log, "INSERT", "users",
-		zap.String("id", user.ID), zap.String("name", user.Name), zap.String("email", user.Email))
+		zap.String("id", user.ID), zap.String("name", user.Name),
+		zap.String("email", user.Email), zap.String("role", user.Role))
 	log.Info("starting creating user")
 
-	// Рекомендуется также передавать created_at и updated_at, если они не имеют DEFAULT CURRENT_TIMESTAMP в БД
-	_, err := r.db.ExecContext(ctx,
-		"INSERT INTO users (id, name, email, password) VALUES (?, ?, ?, ?)",
-		user.ID, user.Name, user.Email, user.Password,
+	_, err := r.db.ExecContext(
+		ctx,
+		"INSERT INTO users (id, name, email, password, role) VALUES (?, ?, ?, ?, ?)",
+		user.ID, user.Name, user.Email, user.Password, user.Role,
 	)
 	if err != nil {
 		log.Error("failed to create user", zap.Error(err))
@@ -45,8 +47,10 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (models.User, error) 
 
 	var user models.User
 	// ДОБАВЛЕНО: AND deleted_at IS NULL
-	err := r.db.QueryRowContext(ctx, "SELECT id, name, email FROM users WHERE id = ? AND deleted_at IS NULL", id).Scan(
-		&user.ID, &user.Name, &user.Email)
+	err := r.db.QueryRowContext(
+		ctx,
+		"SELECT id, name, email, role FROM users WHERE id = ? AND deleted_at IS NULL", id,
+	).Scan(&user.ID, &user.Name, &user.Email, &user.Role)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return models.User{}, fmt.Errorf("user not found")
@@ -64,10 +68,11 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*models.User, 
 
 	var user models.User
 	// ДОБАВЛЕНО: AND deleted_at IS NULL
-	err := r.db.QueryRowxContext(ctx,
-		`SELECT id, name, email, password, created_at, updated_at, deleted_at 
-		 FROM users WHERE email = ? AND deleted_at IS NULL`, email).
-		StructScan(&user)
+	err := r.db.QueryRowxContext(
+		ctx,
+		`SELECT id, name, email, password, role, created_at, updated_at, deleted_at 
+	 FROM users WHERE email = ? AND deleted_at IS NULL`, email,
+	).StructScan(&user)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("get user by email: user not found")
@@ -84,10 +89,11 @@ func (r *UserRepo) GetByName(ctx context.Context, name string) (*models.User, er
 
 	var user models.User
 	// ДОБАВЛЕНО: AND deleted_at IS NULL
-	err := r.db.QueryRowxContext(ctx,
-		`SELECT id, name, email, password, created_at, updated_at, deleted_at 
-		 FROM users WHERE name = ? AND deleted_at IS NULL`, name).
-		StructScan(&user)
+	err := r.db.QueryRowxContext(
+		ctx,
+		`SELECT id, name, email, password, role, created_at, updated_at, deleted_at 
+	 FROM users WHERE name = ? AND deleted_at IS NULL`, name,
+	).StructScan(&user)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("get user by name: user not found")
@@ -98,22 +104,24 @@ func (r *UserRepo) GetByName(ctx context.Context, name string) (*models.User, er
 	return &user, nil
 }
 
-func (r *UserRepo) Credential(ctx context.Context, email string) (string, string, error) {
+func (r *UserRepo) Credential(ctx context.Context, email string) (string, string, string, error) {
 	log := logQuery(ctx, r.log, "SELECT", "users", zap.String("email", email))
 	log.Debug("fetching user credentials")
 
-	var id, password string
-	// ИСПРАВЛЕНО: deleted_at = NULL -> deleted_at IS NULL
-	err := r.db.QueryRowContext(ctx, "SELECT id, password FROM users WHERE email = ? AND deleted_at IS NULL", email).Scan(&id, &password)
+	var id, password, role string
+	err := r.db.QueryRowContext(
+		ctx,
+		"SELECT id, password, role FROM users WHERE email = ? AND deleted_at IS NULL", email,
+	).Scan(&id, &password, &role)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return "", "", fmt.Errorf("user not found")
+			return "", "", "", fmt.Errorf("user not found")
 		}
-		return "", "", err
+		return "", "", "", err
 	}
 
 	log.Debug("User credentials fetched successfully", zap.String("email", email))
-	return id, password, nil
+	return id, password, role, nil
 }
 
 func (r *UserRepo) List(ctx context.Context, limit, offset int64) ([]models.User, int64, error) {
@@ -132,12 +140,13 @@ func (r *UserRepo) List(ctx context.Context, limit, offset int64) ([]models.User
 	}
 
 	// ДОБАВЛЕНО: WHERE deleted_at IS NULL
-	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, email, name, created_at, updated_at, deleted_at 
-		 FROM users 
-		 WHERE deleted_at IS NULL
-		 ORDER BY created_at DESC 
-		 LIMIT ? OFFSET ?`,
+	rows, err := r.db.QueryContext(
+		ctx,
+		`SELECT id, email, name, role, created_at, updated_at, deleted_at 
+	 FROM users 
+	 WHERE deleted_at IS NULL
+	 ORDER BY created_at DESC 
+	 LIMIT ? OFFSET ?`,
 		limit, offset,
 	)
 	if err != nil {
@@ -155,7 +164,7 @@ func (r *UserRepo) List(ctx context.Context, limit, offset int64) ([]models.User
 
 		var createdAt, updatedAt, deletedAt sql.NullString // Безопаснее использовать sql.NullString
 
-		err := rows.Scan(&u.ID, &u.Email, &u.Name, &createdAt, &updatedAt, &deletedAt)
+		err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &createdAt, &updatedAt, &deletedAt)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -216,6 +225,10 @@ func (r *UserRepo) Update(ctx context.Context, id string, user models.UpdateUser
 		userUpdateFields = append(userUpdateFields, "password = ?")
 		userUpdateValues = append(userUpdateValues, *user.Password)
 	}
+	if user.Role != nil {
+		userUpdateFields = append(userUpdateFields, "role = ?")
+		userUpdateValues = append(userUpdateValues, *user.Role)
+	}
 
 	if len(userUpdateFields) == 0 {
 		log.Debug("no fields to update")
@@ -240,6 +253,22 @@ func (r *UserRepo) Update(ctx context.Context, id string, user models.UpdateUser
 	return r.GetByID(ctx, id)
 }
 
+func (r *UserRepo) UpdateRole(ctx context.Context, id, role string) error {
+	log := logQuery(ctx, r.log, "UPDATE", "users", zap.String("id", id), zap.String("role", role))
+	log.Debug("updating user role")
+
+	_, err := r.db.ExecContext(
+		ctx,
+		"UPDATE users SET role = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+		role, time.Now().UTC(), id,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update user role: %w", err)
+	}
+	log.Info("User role updated successfully", zap.String("id", id), zap.String("role", role))
+	return nil
+}
+
 func (r *UserRepo) Delete(ctx context.Context, id string) error {
 	log := logQuery(ctx, r.log, "DELETE", "users", zap.String("id", id))
 	log.Debug("deleting user")
@@ -258,11 +287,12 @@ func (r *UserRepo) ListActive(ctx context.Context) ([]models.User, error) {
 	log := logQuery(ctx, r.log, "SELECT", "users")
 	log.Debug("fetching active users list")
 
-	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, name, email, created_at, updated_at, deleted_at 
-		 FROM users 
-		 WHERE deleted_at IS NULL
-		 ORDER BY name ASC`,
+	rows, err := r.db.QueryContext(
+		ctx,
+		`SELECT id, name, email, role, created_at, updated_at, deleted_at 
+	 FROM users 
+	 WHERE deleted_at IS NULL
+	 ORDER BY name ASC`,
 	)
 	if err != nil {
 		return nil, err
@@ -274,7 +304,7 @@ func (r *UserRepo) ListActive(ctx context.Context) ([]models.User, error) {
 		var u models.User
 		var createdAt, updatedAt, deletedAt sql.NullString
 
-		err := rows.Scan(&u.ID, &u.Name, &u.Email, &createdAt, &updatedAt, &deletedAt)
+		err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &createdAt, &updatedAt, &deletedAt)
 		if err != nil {
 			return nil, err
 		}

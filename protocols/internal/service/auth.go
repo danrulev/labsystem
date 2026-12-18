@@ -76,7 +76,7 @@ func (s *AuthService) SignIn(ctx context.Context, req models.SignInRequest) (mod
 
 	log.Debug("signing in")
 
-	userID, hashedPassword, err := s.user.Credential(ctx, req.Email)
+	userID, hashedPassword, role, err := s.user.Credential(ctx, req.Email)
 	if err != nil {
 		log.Error("error fetching user credentials", zap.Error(err))
 		return models.TokenResponse{}, err
@@ -93,7 +93,7 @@ func (s *AuthService) SignIn(ctx context.Context, req models.SignInRequest) (mod
 		return models.TokenResponse{}, err
 	}
 
-	token, err := s.generateAndSaveTokens(ctx, userID)
+	token, err := s.generateAndSaveTokens(ctx, userID, role)
 	if err != nil {
 		log.Error(
 			"failed to generate or save tokens",
@@ -124,8 +124,8 @@ func (a *AuthService) Logout(ctx context.Context, tokenID string) error {
 	return nil
 }
 
-func (a *AuthService) generateAndSaveTokens(ctx context.Context, userID string) (models.TokenResponse, error) {
-	accessToken, refreshToken, err := a.generateTokens(userID)
+func (a *AuthService) generateAndSaveTokens(ctx context.Context, userID, role string) (models.TokenResponse, error) {
+	accessToken, refreshToken, err := a.generateTokens(userID, role)
 	if err != nil {
 		return models.TokenResponse{}, err
 	}
@@ -140,26 +140,27 @@ func (a *AuthService) generateAndSaveTokens(ctx context.Context, userID string) 
 	}, nil
 }
 
-func (a *AuthService) generateTokens(userID string) (string, models.Token, error) {
-	accessToken, err := a.generateAccessToken(userID)
+func (a *AuthService) generateTokens(userID, role string) (string, models.Token, error) {
+	accessToken, err := a.generateAccessToken(userID, role)
 	if err != nil {
 		return "", models.Token{}, err
 	}
 
-	refreshToken := a.generateRefreshToken(userID)
+	refreshToken := a.generateRefreshToken(userID, role)
 	return accessToken, refreshToken, nil
 }
 
-func (a *AuthService) generateAccessToken(userID string) (string, error) {
+func (a *AuthService) generateAccessToken(userID, role string) (string, error) {
 	tkn := jwt.New()
 	if err := tkn.Set(jwt.SubjectKey, userID); err != nil {
 		return "", fmt.Errorf("failed to set subject in token: %w", err)
 	}
-
+	if err := tkn.Set("role", role); err != nil { // ← NEW
+		return "", fmt.Errorf("failed to set role in token: %w", err)
+	}
 	if err := tkn.Set(jwt.ExpirationKey, time.Now().Add(a.cfg.AccessTokenTTL)); err != nil {
 		return "", fmt.Errorf("failed to set expiration in token: %w", err)
 	}
-
 	if err := tkn.Set(jwt.IssuedAtKey, time.Now()); err != nil {
 		return "", fmt.Errorf("failed to set issued at in token: %w", err)
 	}
@@ -172,10 +173,11 @@ func (a *AuthService) generateAccessToken(userID string) (string, error) {
 	return string(accessToken), nil
 }
 
-func (a *AuthService) generateRefreshToken(userID string) models.Token {
+func (a *AuthService) generateRefreshToken(userID, role string) models.Token {
 	return models.Token{
 		ID:        uuid.New().String(),
 		UserID:    userID,
+		Role:      role,
 		ExpiresAt: models.NewTimeString(time.Now().Add(a.cfg.RefreshTokenTTL)),
 	}
 }
@@ -244,7 +246,7 @@ func (a *AuthService) RefreshToken(ctx context.Context, tokenID string) (models.
 		return models.TokenResponse{}, fmt.Errorf("token expired")
 	}
 
-	token, err := a.generateAndSaveTokens(ctx, tokenDB.UserID)
+	token, err := a.generateAndSaveTokens(ctx, tokenDB.UserID, tokenDB.Role)
 	if err != nil {
 		log.Error(
 			"failed to generate new tokens during refresh",

@@ -89,9 +89,11 @@ type UserRepo interface {
 	Create(ctx context.Context, user models.User) error
 	GetByID(ctx context.Context, id string) (models.User, error)
 	GetByEmail(ctx context.Context, email string) (*models.User, error)
-	Credential(ctx context.Context, email string) (string, string, error)
+	Credential(ctx context.Context, email string) (string, string, string, error)
 	Update(ctx context.Context, id string, user models.UpdateUserRequest) (models.User, error)
+	UpdateRole(ctx context.Context, id, role string) error
 	Delete(ctx context.Context, id string) error
+	List(ctx context.Context, limit, offset int64) ([]models.User, int64, error)
 	ListActive(ctx context.Context) ([]models.User, error)
 }
 
@@ -146,6 +148,7 @@ type Services struct {
 	Samples        *SampleService
 	Reports        *ReportService
 	QualityControl *QualityControlService
+	User           *UserService
 }
 
 func NewServices(
@@ -176,6 +179,7 @@ func NewServices(
 	profile := NewProfileService(userRepo, log)
 	report := NewReportService(protocol, material, fontDir, templatesDir, wkhtmltopdfWindows, log)
 	dimension := NewDimensionService(dimRepo, log)
+	user := NewUserService(userRepo, log)
 
 	qualityControl := NewQualityControlService(auditRepo, versionRepo, templateRepo, protRepo, userRepo, log)
 	return &Services{
@@ -189,5 +193,6 @@ func NewServices(
 		Reports:        report,
 		Dimensions:     dimension,
 		QualityControl: qualityControl,
+		User:           user,
 	}
 }
