@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { Protocol, PaginatedMeta } from '../api/types';
+import type { Protocol, PaginatedMeta, ExperimentGroup } from '../api/types';
 import { useToast } from '../components/Toast/ToastContext';
 import ConfirmDialog from '../components/ConfirmDialog/ConfirmDialog';
 import ProtocolViewModal from '../components/ProtocolViewModal/ProtocolViewModal';
+import ProtocolEditModal from '../components/ProtocolEditModal/ProtocolEditModal';
+
 import styles from './ProtocolsPage.module.css';
 
 const LIMIT = 10;
@@ -36,6 +38,8 @@ export default function ProtocolsPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<Protocol | null>(null);
   const [viewTarget, setViewTarget] = useState<Protocol | null>(null);
+  const [editTarget, setEditTarget] = useState<Protocol | null>(null);
+  const [groups, setGroups] = useState<ExperimentGroup[]>([]);
 
   useEffect(() => {
     loadProtocols();
@@ -64,6 +68,19 @@ export default function ProtocolsPage() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+  loadGroups();
+}, []);
+
+  async function loadGroups() {
+  try {
+    const res = await api.getGroups('limit=200&offset=0');
+    setGroups(res.items ?? []);
+  } catch (e) {
+    console.error('Failed to load groups', e);
+  }
+}
 
   function updateFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
     setFilters(prev => ({ ...prev, [key]: value }));
@@ -263,10 +280,7 @@ export default function ProtocolsPage() {
                             <button
                               className={styles.iconBtn}
                               title="Редактировать"
-                              onClick={() => {
-                                // TODO: открыть ProtocolEditModal
-                                console.log('edit', p.id);
-                              }}
+                              onClick={() => setEditTarget(p)}
                             >
                               ✏️
                             </button>
@@ -332,6 +346,16 @@ export default function ProtocolsPage() {
         protocolId={viewTarget?.id ?? null}
         onClose={() => setViewTarget(null)}
         onDownloadPDF={downloadPDF}
+      />
+
+      <ProtocolEditModal
+        isOpen={!!editTarget}
+        protocolId={editTarget?.id ?? null}
+        groups={groups}
+        onClose={() => setEditTarget(null)}
+        onSaved={() => {
+          loadProtocols();
+        }}
       />
     </>
   );
