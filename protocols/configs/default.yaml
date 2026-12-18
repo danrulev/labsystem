@@ -1,4 +1,6 @@
 app:
+  initial_admin_email: "admin@labsystem.local"
+  initial_admin_password: "change-me"
   name: "ЛабСистема"
   version: "0.1.0"
   environment: "development"

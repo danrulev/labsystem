@@ -1,9 +1,10 @@
 package handler
 
 import (
+	"net/http"
+
 	"desktop_lab/internal/models"
 	"desktop_lab/pkg/valid"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,19 +22,24 @@ func (h *Handler) initAuthRoutes(api *gin.RouterGroup) {
 }
 
 func (h *Handler) signUp(c *gin.Context) {
-	var user models.CreateUserRequest
+	var input models.CreateUserRequest
 
-	if err := c.ShouldBindJSON(&user); err != nil {
+	if err := c.ShouldBindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusBadRequest, "sign up", "invalid request body", err)
 		return
 	}
 
-	if err := valid.ValidateStruct(user); err != nil {
+	if input.Role != "technician" && input.Role != "client" {
+		h.newErrorResponse(c, http.StatusForbidden, "signUp", "Регистрация с этой ролью недоступна", nil)
+		return
+	}
+
+	if err := valid.ValidateStruct(input); err != nil {
 		h.newErrorResponse(c, http.StatusBadRequest, "sign up", "invalid request body", err)
 		return
 	}
 
-	userID, err := h.auth.SignUp(c.Request.Context(), user)
+	userID, err := h.auth.SignUp(c.Request.Context(), input)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "sign up", "service error", err)
 		return

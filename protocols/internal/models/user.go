@@ -31,3 +31,10 @@ type UpdateUserRequest struct {
 	Password *string `json:"password" db:"password"`
 	Role     *string `json:"role,omitempty"`
 }
+
+type UserListFilter struct {
+	Name  *string `json:"name"`
+	Email *string `json:"email"`
+	Role  *string `json:"role"`
+	Paginated
+}

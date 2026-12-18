@@ -13,14 +13,16 @@ import (
 )
 
 type AppCfg struct {
-	Name            string `mapstructure:"name" validate:"required"`
-	Version         string `mapstructure:"version"`
-	Environment     string `mapstructure:"environment" validate:"required,oneof=development staging production"`
-	FrontendDir     string `mapstructure:"frontend_dir" validate:"required"`
-	TemplatesDir    string `mapstructure:"templates_dir"`
-	FontDir         string `mapstructure:"font_dir"`
-	WkhtmltopdfPath string `mapstructure:"wkhtmltopdf_path"` // если бинарник не встраивается, а лежит на диске
-	UploadDir       string `mapstructure:"upload_dir"`
+	InitialAdminEmail    string `mapstructure:"initial_admin_email"`
+	InitialAdminPassword string `mapstructure:"initial_admin_password"`
+	Name                 string `mapstructure:"name" validate:"required"`
+	Version              string `mapstructure:"version"`
+	Environment          string `mapstructure:"environment" validate:"required,oneof=development staging production"`
+	FrontendDir          string `mapstructure:"frontend_dir" validate:"required"`
+	TemplatesDir         string `mapstructure:"templates_dir"`
+	FontDir              string `mapstructure:"font_dir"`
+	WkhtmltopdfPath      string `mapstructure:"wkhtmltopdf_path"` // если бинарник не встраивается, а лежит на диске
+	UploadDir            string `mapstructure:"upload_dir"`
 }
 
 type AuthCfg struct {
