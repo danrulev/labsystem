@@ -6,15 +6,15 @@ import RegisterPage from './pages/RegisterPage';
 import GroupsPage from './pages/GroupsPage';
 import SamplesPage from './pages/SamplesPage';
 import ProtocolsPage from './pages/ProtocolsPage';
+import ProtocolCreatePage from './pages/ProtocolCreatePage';
+import SettingsPage from './pages/SettingsPage';
 
 export default function App() {
   return (
     <Routes>
-      {/* Публичные маршруты */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
 
-      {/* Защищённые */}
       <Route
         element={
           <ProtectedRoute>
@@ -26,6 +26,8 @@ export default function App() {
         <Route path="/groups" element={<GroupsPage />} />
         <Route path="/samples" element={<SamplesPage />} />
         <Route path="/protocols" element={<ProtocolsPage />} />
+        <Route path="/protocol-create" element={<ProtocolCreatePage />} />
+        <Route path="/settings" element={<SettingsPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/groups" replace />} />

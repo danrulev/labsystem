@@ -62,6 +62,7 @@ import type {
   GroupListResponse,
   CreateGroupDTO,
   UpdateGroupDTO,
+  CreateProtocolRequest,
   Protocol,
   ProtocolFull,
   ProtocolListResponse,
@@ -155,6 +156,8 @@ export const api = {
   getProtocolFull: (id: string) => request<ProtocolFull>(`/protocol/full/${id}`),
   getProtocolsByGroup: (groupId: string) =>
     request<Protocol[]>(`/protocol/groups/${groupId}`),
+  createProtocol: (data: CreateProtocolRequest) =>
+  request<{ id: string }>('/protocol', { method: 'POST', body: JSON.stringify(data) }),
   createProtocolForSample: (sampleId: string, data: CreateProtocolForSampleDTO) =>
     request<{ id: string; protocol_number: string }>(`/protocol/sample/${sampleId}`, {
       method: 'POST',

@@ -231,3 +231,21 @@ export interface ProtocolListResponse {
   items: Protocol[];
   meta: PaginatedMeta;
 }
+
+// === СОЗДАНИЕ ПРОТОКОЛА (мастер) ===
+
+export interface CreateResultDTO {
+  method_id: string;
+  raw_inputs: Record<string, string>;
+  note?: string;
+}
+
+export interface CreateProtocolRequest {
+  group_id: string;
+  sample: CreateSampleDTO;
+  lab_name: string;
+  operator_name: string;
+  responsible_person_name?: string;
+  note: string;
+  results: CreateResultDTO[];
+}
