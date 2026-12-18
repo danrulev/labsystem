@@ -99,6 +99,10 @@ func NewConfig() (*Config, error) {
 		cfg.DB.Path = filepath.Join(wd, "lab_data.db")
 	}
 
+	if cfg.App.FrontendDir == "" {
+		cfg.App.FrontendDir = "frontend-react/dist"
+	}
+
 	if err := valid.ValidateStruct(cfg); err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
 	}
