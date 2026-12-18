@@ -303,10 +303,11 @@ func (r *ProtocolRepo) CreateWithSample(ctx context.Context, sample models.Sampl
 	// 2. Создаем протокол (Protocol)
 	_, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO protocols (id, sample_id, protocol_number, lab_name, operator_name, test_date, status, note, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO protocols (id, sample_id, protocol_number, lab_name, operator_name, responsible_person_name, test_date, status, note, created_at, updated_at)
+	 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		protocol.ID, protocol.SampleID, protocol.ProtocolNumber, protocol.LabName,
-		protocol.OperatorName, testDate, protocol.Status, protocol.Note, nowStr, nowStr,
+		protocol.OperatorName, nullString(protocol.ResponsiblePersonName),
+		testDate, protocol.Status, protocol.Note, nowStr, nowStr,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert protocol: %w", err)
@@ -413,10 +414,11 @@ func (r *ProtocolRepo) CreateForSample(ctx context.Context, protocol models.Prot
 
 	_, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO protocols (id, sample_id, protocol_number, lab_name, operator_name, test_date, status, note, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO protocols (id, sample_id, protocol_number, lab_name, operator_name, responsible_person_name, test_date, status, note, created_at, updated_at)
+	 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		protocol.ID, protocol.SampleID, protocol.ProtocolNumber, protocol.LabName,
-		protocol.OperatorName, testDate, protocol.Status, protocol.Note, nowStr, nowStr,
+		protocol.OperatorName, nullString(protocol.ResponsiblePersonName),
+		testDate, protocol.Status, protocol.Note, nowStr, nowStr,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert protocol: %w", err)
@@ -483,19 +485,25 @@ func (r *ProtocolRepo) GetByID(ctx context.Context, id string) (models.Protocol,
 
 	p := models.Protocol{}
 	var testDateStr, createdAt, updatedAt string
+	var responsiblePersonName sql.NullString
 
 	err := r.db.QueryRowContext(
 		ctx,
-		`SELECT id, sample_id, protocol_number, lab_name, operator_name, test_date, status, note, created_at, updated_at 
-		 FROM protocols WHERE id = ?`, id,
-	).Scan(&p.ID, &p.SampleID, &p.ProtocolNumber, &p.LabName, &p.OperatorName, &testDateStr, &p.Status, &p.Note, &createdAt, &updatedAt)
+		`SELECT id, sample_id, protocol_number, lab_name, operator_name, responsible_person_name, test_date, status, note, created_at, updated_at 
+	 FROM protocols WHERE id = ?`, id,
+	).Scan(&p.ID, &p.SampleID, &p.ProtocolNumber, &p.LabName, &p.OperatorName,
+		&responsiblePersonName,
+		&testDateStr, &p.Status, &p.Note, &createdAt, &updatedAt)
 
 	if err == sql.ErrNoRows {
-		log.Debug("protocol not found")
 		return models.Protocol{}, nil
 	}
 	if err != nil {
 		return models.Protocol{}, err
+	}
+
+	if responsiblePersonName.Valid {
+		p.ResponsiblePersonName = responsiblePersonName.String
 	}
 
 	p.TestDate, err = parseTime(testDateStr)
@@ -705,11 +713,11 @@ func (r *ProtocolRepo) GetList(ctx context.Context, filter models.ProtocolListFi
 	selectArgs = append(selectArgs, filter.Limit, filter.Offset)
 
 	selectQuery := `
-		SELECT id, sample_id, protocol_number, lab_name, operator_name, test_date, status, created_at, updated_at 
-		FROM protocols 
+	SELECT id, sample_id, protocol_number, lab_name, operator_name, responsible_person_name, test_date, status, created_at, updated_at 
+	FROM protocols 
 	` + whereClause + `
-		ORDER BY created_at DESC 
-		LIMIT ? OFFSET ?`
+	ORDER BY created_at DESC 
+	LIMIT ? OFFSET ?`
 
 	rows, err := r.db.QueryContext(ctx, selectQuery, selectArgs...)
 	if err != nil {
@@ -723,9 +731,15 @@ func (r *ProtocolRepo) GetList(ctx context.Context, filter models.ProtocolListFi
 	for rows.Next() {
 		var p models.Protocol
 		var testDateStr, createdAt, updatedAt string
+		var responsiblePersonName sql.NullString
 
-		if scanErr := rows.Scan(&p.ID, &p.SampleID, &p.ProtocolNumber, &p.LabName, &p.OperatorName, &testDateStr, &p.Status, &createdAt, &updatedAt); scanErr != nil {
+		if scanErr := rows.Scan(&p.ID, &p.SampleID, &p.ProtocolNumber, &p.LabName, &p.OperatorName, &responsiblePersonName,
+			&testDateStr, &p.Status, &createdAt, &updatedAt); scanErr != nil {
 			return nil, 0, fmt.Errorf("failed to scan protocol row: %w", scanErr)
+		}
+
+		if responsiblePersonName.Valid {
+			p.ResponsiblePersonName = responsiblePersonName.String
 		}
 
 		p.CreatedAt, _ = parseTime(createdAt)
@@ -773,7 +787,7 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	// 1. Основной запрос: протокол + проба + материал (включая новые поля пробы)
 	query := `
 		SELECT
-			p.id, p.sample_id, p.protocol_number, p.lab_name, p.operator_name, p.test_date, p.status, p.note, p.created_at, p.updated_at,
+			p.id, p.sample_id, p.protocol_number, p.lab_name, p.operator_name, p.responsible_person_name, p.test_date, p.status, p.note, p.created_at, p.updated_at,
 			s.id, s.group_id, s.material_id, s.sample_number, s.collection_place, s.collection_date, s.context_params, s.note, s.created_at,
 			s.photo_url, s.length_mm, s.width_mm, s.height_mm, s.shape, s.weight_grams, s.color, s.batch_number, s.manufacturer,
 			s.mix_type, s.recipe_number, s.object_name, s.standard_code,
@@ -789,11 +803,11 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	var photoURL sql.NullString
 	var lengthMM, widthMM, heightMM, weightGrams sql.NullFloat64
 	var shape, color, batchNumber, manufacturer sql.NullString
-	var mixType, recipeNumber, objectName, standardCode sql.NullString
+	var mixType, recipeNumber, objectName, standardCode, protocolResponsible sql.NullString
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&full.Protocol.ID, &full.Protocol.SampleID, &full.Protocol.ProtocolNumber, &full.Protocol.LabName,
-		&full.Protocol.OperatorName, &testDateStr, &full.Protocol.Status, &full.Protocol.Note, &protCreatedAt, &protUpdatedAt,
+		&full.Protocol.OperatorName, &protocolResponsible, &testDateStr, &full.Protocol.Status, &full.Protocol.Note, &protCreatedAt, &protUpdatedAt,
 
 		&full.Sample.ID, &full.Sample.GroupID, &full.Sample.MaterialID, &full.Sample.SampleNumber,
 		&full.Sample.CollectionPlace, &collDateStr, &rawContext, &full.Sample.Note, &sampCreatedAt,
@@ -809,6 +823,10 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	}
 	if err != nil {
 		return models.ProtocolFull{}, err
+	}
+
+	if protocolResponsible.Valid {
+		full.Protocol.ResponsiblePersonName = protocolResponsible.String
 	}
 
 	// 2. Парсинг времени
@@ -1101,6 +1119,11 @@ func (r *ProtocolRepo) UpdateProtocol(ctx context.Context, id string, req models
 		testDate := req.TestDate.Format(timeLayout)
 		protocolUpdateValues = append(protocolUpdateValues, testDate)
 		log.Debug("including protocol field update", zap.String("field", "test_date"))
+	}
+	if req.ResponsiblePersonName != nil {
+		protocolUpdateFields = append(protocolUpdateFields, "responsible_person_name = ?")
+		protocolUpdateValues = append(protocolUpdateValues, *req.ResponsiblePersonName)
+		log.Debug("including protocol field update", zap.String("field", "responsible_person_name"))
 	}
 
 	if len(protocolUpdateFields) == 0 {

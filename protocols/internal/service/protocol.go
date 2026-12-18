@@ -141,15 +141,21 @@ func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req mode
 		}
 	}
 
+	respName := ""
+	if req.ResponsiblePersonName != nil {
+		respName = *req.ResponsiblePersonName
+	}
+
 	protocol := models.Protocol{
-		ID:             protocolID,
-		SampleID:       sampleID,
-		ProtocolNumber: protocolNumber,
-		LabName:        req.LabName,
-		OperatorName:   req.OperatorName,
-		TestDate:       now,
-		Status:         "draft",
-		Note:           req.Note,
+		ID:                    protocolID,
+		SampleID:              sampleID,
+		ProtocolNumber:        protocolNumber,
+		LabName:               req.LabName,
+		OperatorName:          req.OperatorName,
+		ResponsiblePersonName: respName,
+		TestDate:              now,
+		Status:                "draft",
+		Note:                  req.Note,
 	}
 
 	// Обрабатываем результаты в сервисном слое (бизнес-логика)
@@ -342,14 +348,15 @@ func (s *ProtocolService) CreateProtocolForSample(ctx context.Context, sampleID 
 	}
 
 	protocol := models.Protocol{
-		ID:             protocolID,
-		SampleID:       sampleID,
-		ProtocolNumber: protocolNumber,
-		LabName:        req.LabName,
-		OperatorName:   req.OperatorName,
-		TestDate:       now,
-		Status:         "draft",
-		Note:           req.Note,
+		ID:                    protocolID,
+		SampleID:              sampleID,
+		ProtocolNumber:        protocolNumber,
+		LabName:               req.LabName,
+		OperatorName:          req.OperatorName,
+		ResponsiblePersonName: req.ResponsiblePersonName,
+		TestDate:              now,
+		Status:                "draft",
+		Note:                  req.Note,
 	}
 
 	// 2. Обрабатываем результаты (формулы + лимиты) с контекстом пробы

@@ -24,6 +24,7 @@ export default function ProtocolEditModal({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [responsibleName, setResponsibleName] = useState('');
 
   const [groupId, setGroupId] = useState('');
   const [labName, setLabName] = useState('');
@@ -48,6 +49,7 @@ export default function ProtocolEditModal({
       const s = full.sample;
       setGroupId(s?.group_id || '');
       setLabName(p?.lab_name || '');
+      setResponsibleName(p?.responsible_person_name || '');
       setOperatorName(p?.operator_name || '');
       setTestDate(p?.test_date ? p.test_date.split('T')[0] : '');
       setSampleNumber(s?.sample_number || '');
@@ -81,6 +83,7 @@ export default function ProtocolEditModal({
       const payload: any = {
         group_id: groupId || null,
         lab_name: labName.trim(),
+        responsible_person_name: responsibleName.trim() || null,
         operator_name: operatorName.trim(),
         sample_number: sampleNumber.trim(),
         collection_place: collectionPlace.trim(),
@@ -144,6 +147,15 @@ export default function ProtocolEditModal({
               <label>Лаборатория <span className={styles.required}>*</span></label>
               <input type="text" value={labName} onChange={e => setLabName(e.target.value)} />
               {errors.labName && <div className={styles.error}>{errors.labName}</div>}
+            </div>
+            <div className={styles.formGroup}>
+              <label>Ответственное лицо (ФИО)</label>
+              <input
+                type="text"
+                value={responsibleName}
+                onChange={e => setResponsibleName(e.target.value)}
+                placeholder="Иванов И.И."
+              />
             </div>
             <div className={`${styles.formGroup} ${errors.operatorName ? styles.hasError : ''}`}>
               <label>Оператор <span className={styles.required}>*</span></label>

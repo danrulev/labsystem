@@ -3,7 +3,6 @@ package service
 import (
 	"bytes"
 	"context"
-	"desktop_lab/internal/models"
 	"fmt"
 	"html/template"
 	"math"
@@ -11,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"desktop_lab/internal/models"
 
 	"github.com/SebastiaanKlippert/go-wkhtmltopdf"
 	"go.uber.org/zap"
@@ -48,7 +49,8 @@ func NewReportService(
 
 // GenerateProtocolPDF генерирует PDF для конкретного протокола
 func (s *ReportService) GenerateProtocolPDF(ctx context.Context, protocolID string) ([]byte, error) {
-	log := loggerWith(ctx, s.log,
+	log := loggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GenerateProtocolPDF"),
 		zap.String("protocol_id", protocolID),
 	)
@@ -150,19 +152,19 @@ type GroupSummaryTemplateData struct {
 }
 
 type GroupView struct {
-	ID                  string
-	Name                string
-	MaterialName        string
-	MaterialCode        string
-	Project             string
-	ObjectType          string
-	Customer            string
-	ContractNumber      string
-	Status              string
-	ResponsiblePersonID string
-	Location            string
-	CreatedAt           string
-	TotalProtocols      int
+	ID                    string
+	Name                  string
+	MaterialName          string
+	MaterialCode          string
+	Project               string
+	ObjectType            string
+	Customer              string
+	ContractNumber        string
+	Status                string
+	ResponsiblePersonName string // ← было ResponsiblePersonID
+	Location              string
+	CreatedAt             string
+	TotalProtocols        int
 }
 
 type StatisticsView struct {
@@ -198,7 +200,8 @@ type ProtocolTrialView struct {
 
 // GenerateGroupSummaryPDF генерирует сводный PDF-отчёт по группе
 func (s *ReportService) GenerateGroupSummaryPDF(ctx context.Context, groupID string) ([]byte, error) {
-	log := loggerWith(ctx, s.log,
+	log := loggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GenerateGroupSummaryPDF"),
 		zap.String("group_id", groupID),
 	)
@@ -317,19 +320,19 @@ func (s *ReportService) prepareGroupSummaryTemplateData(
 
 	data := GroupSummaryTemplateData{
 		Group: GroupView{
-			ID:                  group.ID,
-			Name:                group.Name,
-			MaterialName:        material.Name,
-			MaterialCode:        material.Code,
-			Project:             group.ProjectName,
-			ObjectType:          group.ObjectType,
-			Customer:            group.Customer,
-			ContractNumber:      group.ContractNumber,
-			Status:              group.Status,
-			ResponsiblePersonID: group.ResponsiblePersonName,
-			Location:            group.Location,
-			CreatedAt:           dateStr,
-			TotalProtocols:      len(completedProtocolsMap),
+			ID:                    group.ID,
+			Name:                  group.Name,
+			MaterialName:          material.Name,
+			MaterialCode:          material.Code,
+			Project:               group.ProjectName,
+			ObjectType:            group.ObjectType,
+			Customer:              group.Customer,
+			ContractNumber:        group.ContractNumber,
+			Status:                group.Status,
+			ResponsiblePersonName: group.ResponsiblePersonName, // ← было group.ResponsiblePersonName в ResponsiblePersonID
+			Location:              group.Location,
+			CreatedAt:             dateStr,
+			TotalProtocols:        len(completedProtocolsMap),
 		},
 		FormattedDate: formattedFullDate,
 		QRCodeData:    group.ID,
@@ -469,19 +472,6 @@ func (s *ReportService) prepareGroupSummaryTemplateData(
 	return data, nil
 }
 
-type ProtocolTemplateData struct {
-	Protocol      ProtocolView
-	Sample        SampleView
-	Material      MaterialView
-	Results       []ResultRowView
-	FormattedDate string
-	QRCodeData    string
-	FontPath      string // Можно убрать, если шрифты в base64 или embed
-	LabName       string
-	Operator      string
-	Project       string
-}
-
 type ProtocolView struct {
 	Number   string
 	Date     string
@@ -497,6 +487,12 @@ type SampleView struct {
 	Note            string
 	MaterialName    string
 
+	// Смесь и рецепт
+	MixType      string
+	RecipeNumber string
+	ObjectName   string
+	StandardCode string
+
 	// Расширенные поля образца
 	PhotoURL     string
 	LengthMM     float64
@@ -507,6 +503,44 @@ type SampleView struct {
 	Color        string
 	BatchNumber  string
 	Manufacturer string
+}
+
+type SieveRowView struct {
+	SieveSizeMM float64
+	PassingPct  float64
+	RetainedPct float64
+	HasRetained bool
+}
+
+type MixRowView struct {
+	MaterialName        string
+	ContentPct          float64
+	HasContentPct       bool
+	ContentPct100       float64
+	HasContentPct100    bool
+	DosagePer1000g      float64
+	HasDosage           bool
+	IsAdditive          bool
+	AdditiveType        string
+	AdditiveName        string
+	AdditivePctInBinder float64
+	HasAdditivePct      bool
+}
+
+type ProtocolTemplateData struct {
+	Protocol          ProtocolView
+	Sample            SampleView
+	Material          MaterialView
+	Results           []ResultRowView
+	SieveAnalyses     []SieveRowView
+	MixComponents     []MixRowView
+	FormattedDate     string
+	QRCodeData        string
+	FontPath          string
+	LabName           string
+	Operator          string
+	ResponsiblePerson string
+	Project           string
 }
 
 type MaterialView struct {
@@ -570,27 +604,78 @@ func (s *ReportService) prepareProtocolTemplateData(
 			CollectionPlace: full.Sample.CollectionPlace,
 			Note:            full.Sample.Note,
 			MaterialName:    full.Material.Name,
-			// Расширенные поля образца
-			PhotoURL:     full.Sample.PhotoURL,
-			LengthMM:     lengthMM,
-			WidthMM:      widthMM,
-			HeightMM:     heightMM,
-			Shape:        full.Sample.Shape,
-			WeightGrams:  weightGrams,
-			Color:        full.Sample.Color,
-			BatchNumber:  full.Sample.BatchNumber,
-			Manufacturer: full.Sample.Manufacturer,
+			MixType:         full.Sample.MixType,
+			RecipeNumber:    full.Sample.RecipeNumber,
+			ObjectName:      full.Sample.ObjectName,
+			StandardCode:    full.Sample.StandardCode,
+			PhotoURL:        full.Sample.PhotoURL,
+			LengthMM:        lengthMM,
+			WidthMM:         widthMM,
+			HeightMM:        heightMM,
+			Shape:           full.Sample.Shape,
+			WeightGrams:     weightGrams,
+			Color:           full.Sample.Color,
+			BatchNumber:     full.Sample.BatchNumber,
+			Manufacturer:    full.Sample.Manufacturer,
 		},
 		Material: MaterialView{
 			Name: full.Material.Name,
 			Code: full.Material.Code,
 		},
-		LabName:       full.Protocol.LabName,
-		Operator:      full.Protocol.OperatorName,
-		FormattedDate: formattedFullDate,
-		QRCodeData:    full.Protocol.ID,
+		LabName:           full.Protocol.LabName,
+		Operator:          full.Protocol.OperatorName,
+		ResponsiblePerson: full.Protocol.ResponsiblePersonName, // если есть в модели Protocol
+		FormattedDate:     formattedFullDate,
+		QRCodeData:        full.Protocol.ID,
 	}
 
+	// Ситовой анализ
+	if len(full.SieveAnalyses) > 0 {
+		data.SieveAnalyses = make([]SieveRowView, 0, len(full.SieveAnalyses))
+		for _, sa := range full.SieveAnalyses {
+			row := SieveRowView{
+				SieveSizeMM: sa.SieveSizeMM,
+				PassingPct:  sa.PassingPct,
+			}
+			if sa.RetainedPct != nil {
+				row.RetainedPct = *sa.RetainedPct
+				row.HasRetained = true
+			}
+			data.SieveAnalyses = append(data.SieveAnalyses, row)
+		}
+	}
+
+	// Состав смеси
+	if len(full.MixComponents) > 0 {
+		data.MixComponents = make([]MixRowView, 0, len(full.MixComponents))
+		for _, mc := range full.MixComponents {
+			row := MixRowView{
+				MaterialName: mc.MaterialName,
+				IsAdditive:   mc.IsAdditive,
+				AdditiveType: mc.AdditiveType,
+				AdditiveName: mc.AdditiveName,
+			}
+			if mc.ContentPct != nil {
+				row.ContentPct = *mc.ContentPct
+				row.HasContentPct = true
+			}
+			if mc.ContentPct100 != nil {
+				row.ContentPct100 = *mc.ContentPct100
+				row.HasContentPct100 = true
+			}
+			if mc.DosagePer1000g != nil {
+				row.DosagePer1000g = *mc.DosagePer1000g
+				row.HasDosage = true
+			}
+			if mc.AdditivePctInBinder != nil {
+				row.AdditivePctInBinder = *mc.AdditivePctInBinder
+				row.HasAdditivePct = true
+			}
+			data.MixComponents = append(data.MixComponents, row)
+		}
+	}
+
+	// Результаты
 	for i, res := range full.Results {
 		var method models.TestMethod
 		var applicableLimit models.NormativeLimit
@@ -605,10 +690,6 @@ func (s *ReportService) prepareProtocolTemplateData(
 		}
 
 		if method.ID == "" {
-			s.log.Debug("method cache miss, fetching from DB",
-				zap.String("method_id", res.MethodID),
-				zap.Int("result_index", i))
-
 			var err error
 			method, err = s.protocolService.standardRepo.GetTestMethod(ctx, res.MethodID)
 			if err != nil {
@@ -656,10 +737,6 @@ func (s *ReportService) prepareProtocolTemplateData(
 		}
 		data.Results = append(data.Results, row)
 	}
-
-	s.log.Debug("template data prepared",
-		zap.Int("results_processed", len(data.Results)),
-		zap.String("protocol_number", data.Protocol.Number))
 
 	return data, nil
 }
@@ -814,18 +891,18 @@ func GetWkhtmltopdfPath(wkhtmltopdfWindows []byte) (string, error) {
 	binaryPath := filepath.Join(tempDir, "desktop_lab_wkhtmltopdf", filename)
 
 	if _, err := os.Stat(binaryPath); err == nil {
-		if err := os.Chmod(binaryPath, 0755); err != nil {
+		if err := os.Chmod(binaryPath, 0o755); err != nil {
 			return "", fmt.Errorf("failed to chmod binary: %w", err)
 		}
 		return binaryPath, nil
 	}
 
 	dir := filepath.Dir(binaryPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("failed to create temp dir: %w", err)
 	}
 
-	if err := os.WriteFile(binaryPath, wkhtmltopdfWindows, 0755); err != nil {
+	if err := os.WriteFile(binaryPath, wkhtmltopdfWindows, 0o755); err != nil {
 		return "", fmt.Errorf("failed to write wkhtmltopdf binary: %w", err)
 	}
 

@@ -3,13 +3,14 @@ package main
 
 import (
 	"context"
-	"desktop_lab/internal/app"
 	"embed"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"desktop_lab/internal/app"
 )
 
 //go:embed bin/windows/wkhtmltopdf.exe
@@ -21,8 +22,9 @@ var fontFS embed.FS
 //go:embed templates/protocols/*.html
 //go:embed internal/db/migration_sqlite/*.sql
 //go:embed internal/db/migration_postgresql/*.sql
-//go:embed frontend/*
-var templateFS embed.FS
+
+//go:embed frontend-react/dist/*
+var frontendDistFS embed.FS
 
 func main() {
 	// Создаем канал для получения сигналов завершения
@@ -34,7 +36,7 @@ func main() {
 
 	// Запускаем приложение в горутине
 	go func() {
-		appDone <- app.NewApp(wkhtmltopdfWindows, fontFS, templateFS)
+		appDone <- app.NewApp(wkhtmltopdfWindows, fontFS)
 	}()
 
 	// Ждем либо сигнала завершения, либо ошибки от приложения

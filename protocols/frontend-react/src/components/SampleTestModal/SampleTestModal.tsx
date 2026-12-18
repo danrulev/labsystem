@@ -42,6 +42,7 @@ export default function SampleTestModal({
   const [rawInputs, setRawInputs] = useState<Record<string, string>>({});
   const [manualValue, setManualValue] = useState('');
   const [resultNote, setResultNote] = useState('');
+  const [responsibleName, setResponsibleName] = useState('');
 
   // Контекстные параметры
   const [dimensions, setDimensions] = useState<Dimension[]>([]);
@@ -74,6 +75,7 @@ export default function SampleTestModal({
     setProtocolNote('');
     setDimensions([]);
     setContextParams({});
+    setResponsibleName('');   
   }
 
   async function loadStandards(materialId: string) {
@@ -162,6 +164,7 @@ export default function SampleTestModal({
       const payload = {
         lab_name: labName.trim(),
         operator_name: operatorName.trim(),
+        responsible_person_name: responsibleName.trim(),   // ← NEW
         note: protocolNote.trim(),
         context_params: contextParams,
         results: [{
@@ -315,6 +318,15 @@ export default function SampleTestModal({
             <label>Оператор <span className={styles.required}>*</span></label>
             <input type="text" value={operatorName} onChange={e => setOperatorName(e.target.value)} />
           </div>
+        </div>
+        <div className={styles.formGroup}>
+          <label>Ответственное лицо (ФИО)</label>
+          <input
+            type="text"
+            value={responsibleName}
+            onChange={e => setResponsibleName(e.target.value)}
+            placeholder="Иванов И.И."
+          />
         </div>
         <div className={styles.formGroup}>
           <label>Заметка к протоколу</label>

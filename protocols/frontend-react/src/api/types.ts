@@ -66,13 +66,13 @@ export interface GroupListFilter {
 }
 
 // === ПРОТОКОЛЫ ===
-
 export interface Protocol {
   id: string;
   sample_id: string;
   protocol_number?: string;
   lab_name?: string;
   operator_name?: string;
+  responsible_person_name?: string;   // ← NEW
   test_date?: string;
   status: string;
   note?: string;
@@ -89,6 +89,7 @@ export interface CreateResultDTO {
 export interface CreateProtocolForSampleDTO {
   lab_name: string;
   operator_name: string;
+  responsible_person_name?: string;
   note: string;
   context_params?: Record<string, string>;
   results: CreateResultDTO[];

@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <title>Протокол испытаний № {{.Protocol.Number}}</title>
     <style>
-        /* --- Подключение шрифтов (если указан путь) --- */
         {{if .FontPath}}
         @font-face {
             font-family: 'DejaVu Sans';
@@ -26,91 +25,132 @@
         }
         {{end}}
 
+        @page { size: A4; margin: 15mm; }
+
         body {
             font-family: "DejaVu Sans", sans-serif;
-            font-size: 12px;
-            margin: 15mm;
-            line-height: 1.5;
-            color: #333;
+            font-size: 11px;
+            line-height: 1.45;
+            color: #1f2937;
+            margin: 0;
+            padding: 0;
         }
 
         h1 {
             text-align: center;
-            font-size: 18px;
-            margin-bottom: 20px;
+            font-size: 16px;
+            margin: 0 0 16px 0;
             text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
 
         .header-block {
-            margin-bottom: 20px;
-            border-bottom: 1px solid #ccc;
+            margin-bottom: 16px;
+            border-bottom: 2px solid #2563eb;
             padding-bottom: 10px;
         }
 
         .header-row {
-            margin-bottom: 6px;
+            margin-bottom: 4px;
             display: flex;
         }
 
         .header-label {
             font-weight: bold;
-            width: 140px;
+            width: 150px;
             flex-shrink: 0;
+            color: #374151;
         }
 
         .section-title {
             font-weight: bold;
-            font-size: 14px;
-            margin-top: 20px;
-            margin-bottom: 10px;
-            background-color: #f0f0f0;
-            padding: 5px;
-            border-left: 4px solid #333;
+            font-size: 12px;
+            margin: 16px 0 8px 0;
+            background-color: #f3f4f6;
+            padding: 5px 8px;
+            border-left: 4px solid #2563eb;
+            color: #111827;
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 15px;
-            font-size: 11px;
+            margin-bottom: 12px;
+            font-size: 10px;
         }
 
         th, td {
-            border: 1px solid #000;
-            padding: 6px;
+            border: 1px solid #9ca3af;
+            padding: 4px 6px;
             text-align: left;
             vertical-align: middle;
         }
 
         th {
-            background-color: #eaeaea;
+            background-color: #f3f4f6;
             font-weight: bold;
             text-align: center;
+            font-size: 9.5px;
         }
 
-        .compliance-ok {
-            color: green;
-            font-weight: bold;
+        .compliance-ok { color: #16a34a; font-weight: bold; }
+        .compliance-fail { color: #dc2626; font-weight: bold; }
+
+        .info-box {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            font-size: 10px;
         }
 
-        .compliance-fail {
-            color: red;
-            font-weight: bold;
+        .info-box .header-row { margin-bottom: 2px; }
+
+        .inputs-detail {
+            font-size: 9px;
+            color: #6b7280;
+            margin-top: 2px;
         }
+
+        .inputs-detail strong { color: #374151; }
 
         .footer-signature {
-            margin-top: 40px;
+            margin-top: 30px;
             page-break-inside: avoid;
         }
 
+        .signatures {
+            display: flex;
+            justify-content: space-between;
+            gap: 40px;
+            margin-top: 16px;
+        }
+
+        .sign-block {
+            flex: 1;
+        }
+
         .sign-line {
-            margin-top: 20px;
+            margin-top: 24px;
             border-top: 1px solid #000;
-            width: 200px;
+            padding-top: 4px;
+            font-size: 9px;
+            color: #374151;
             text-align: center;
-            padding-top: 5px;
-            font-style: italic;
+        }
+
+        .sign-role {
             font-size: 10px;
+            font-weight: bold;
+            color: #111827;
+        }
+
+        .generated {
+            margin-top: 16px;
+            font-size: 9px;
+            color: #9ca3af;
+            text-align: right;
         }
     </style>
 </head>
@@ -119,93 +159,115 @@
     <h1>Протокол испытаний</h1>
 
     <div class="header-block">
-        <div class="header-row">
-            <span class="header-label">Протокол №:</span>
-            <span>{{.Protocol.Number}}</span>
-        </div>
-        <div class="header-row">
-            <span class="header-label">Дата:</span>
-            <span>{{.Protocol.Date}}</span>
-        </div>
-        <div class="header-row">
-            <span class="header-label">Лаборатория:</span>
-            <span>{{.Protocol.LabName}}</span>
-        </div>
-        <div class="header-row">
-            <span class="header-label">Оператор:</span>
-            <span>{{.Protocol.Operator}}</span>
-        </div>
-        <div class="header-row">
-            <span class="header-label">Проект / Группа:</span>
-            <span>{{.Protocol.Project}}</span>
-        </div>
+        <div class="header-row"><span class="header-label">Протокол №:</span><span>{{.Protocol.Number}}</span></div>
+        <div class="header-row"><span class="header-label">Дата:</span><span>{{.Protocol.Date}}</span></div>
+        <div class="header-row"><span class="header-label">Лаборатория:</span><span>{{.Protocol.LabName}}</span></div>
+        <div class="header-row"><span class="header-label">Оператор:</span><span>{{.Protocol.Operator}}</span></div>
+        <div class="header-row"><span class="header-label">Проект / Группа:</span><span>{{.Protocol.Project}}</span></div>
     </div>
 
     <div class="section-title">Информация о пробе</div>
-    <div class="header-row">
-        <span class="header-label">Материал:</span>
-        <span>{{.Material.Name}} ({{.Material.Code}})</span>
-    </div>
-    <div class="header-row">
-        <span class="header-label">Номер пробы:</span>
-        <span>{{.Sample.Number}}</span>
-    </div>
-    <div class="header-row">
-        <span class="header-label">Место отбора:</span>
-        <span>{{.Sample.CollectionPlace}}</span>
-    </div>
-    
+
+    <div class="header-row"><span class="header-label">Материал:</span><span>{{.Material.Name}}{{if .Material.Code}} ({{.Material.Code}}){{end}}</span></div>
+    <div class="header-row"><span class="header-label">Номер пробы:</span><span>{{.Sample.Number}}</span></div>
+    <div class="header-row"><span class="header-label">Место отбора:</span><span>{{.Sample.CollectionPlace}}</span></div>
+
+    {{if .Sample.MixType}}
+    <div class="header-row"><span class="header-label">Тип смеси:</span><span>{{.Sample.MixType}}</span></div>
+    {{end}}
+    {{if .Sample.RecipeNumber}}
+    <div class="header-row"><span class="header-label">Рецепт №:</span><span>{{.Sample.RecipeNumber}}</span></div>
+    {{end}}
+    {{if .Sample.ObjectName}}
+    <div class="header-row"><span class="header-label">Объект:</span><span>{{.Sample.ObjectName}}</span></div>
+    {{end}}
+    {{if .Sample.StandardCode}}
+    <div class="header-row"><span class="header-label">Стандарт:</span><span>{{.Sample.StandardCode}}</span></div>
+    {{end}}
+
     {{if .Sample.PhotoURL}}
-    <div class="header-row" style="margin-top: 10px;">
-        <img src="{{.Sample.PhotoURL}}" alt="Фото образца" style="max-width: 200px; max-height: 150px; border: 1px solid #ccc;">
+    <div class="header-row" style="margin-top: 8px;">
+        <img src="{{.Sample.PhotoURL}}" alt="Фото образца" style="max-width: 180px; max-height: 140px; border: 1px solid #d1d5db;">
     </div>
     {{end}}
-    
-    <div style="margin-top: 10px; padding: 8px; background-color: #f9f9f9; border: 1px solid #ddd;">
-        <div class="header-row">
-            <span class="header-label">Форма:</span>
-            <span>{{if .Sample.Shape}}{{.Sample.Shape}}{{else}}—{{end}}</span>
-        </div>
-        <div class="header-row">
-            <span class="header-label">Цвет:</span>
-            <span>{{if .Sample.Color}}{{.Sample.Color}}{{else}}—{{end}}</span>
-        </div>
+
+    <div class="info-box">
+        <div class="header-row"><span class="header-label">Форма:</span><span>{{if .Sample.Shape}}{{.Sample.Shape}}{{else}}—{{end}}</span></div>
+        <div class="header-row"><span class="header-label">Цвет:</span><span>{{if .Sample.Color}}{{.Sample.Color}}{{else}}—{{end}}</span></div>
         <div class="header-row">
             <span class="header-label">Размеры (мм):</span>
             <span>{{if or .Sample.LengthMM .Sample.WidthMM .Sample.HeightMM}}{{if .Sample.LengthMM}}Д: {{printf "%.2f" .Sample.LengthMM}}{{end}}{{if .Sample.WidthMM}}{{if .Sample.LengthMM}} × {{end}}Ш: {{printf "%.2f" .Sample.WidthMM}}{{end}}{{if .Sample.HeightMM}}{{if or .Sample.LengthMM .Sample.WidthMM}} × {{end}}В: {{printf "%.2f" .Sample.HeightMM}}{{end}}{{else}}—{{end}}</span>
         </div>
-        <div class="header-row">
-            <span class="header-label">Вес (г):</span>
-            <span>{{if .Sample.WeightGrams}}{{printf "%.2f" .Sample.WeightGrams}}{{else}}—{{end}}</span>
-        </div>
-        <div class="header-row">
-            <span class="header-label">Партия:</span>
-            <span>{{if .Sample.BatchNumber}}{{.Sample.BatchNumber}}{{else}}—{{end}}</span>
-        </div>
-        <div class="header-row">
-            <span class="header-label">Производитель:</span>
-            <span>{{if .Sample.Manufacturer}}{{.Sample.Manufacturer}}{{else}}—{{end}}</span>
-        </div>
+        <div class="header-row"><span class="header-label">Вес (г):</span><span>{{if .Sample.WeightGrams}}{{printf "%.2f" .Sample.WeightGrams}}{{else}}—{{end}}</span></div>
+        <div class="header-row"><span class="header-label">Партия:</span><span>{{if .Sample.BatchNumber}}{{.Sample.BatchNumber}}{{else}}—{{end}}</span></div>
+        <div class="header-row"><span class="header-label">Производитель:</span><span>{{if .Sample.Manufacturer}}{{.Sample.Manufacturer}}{{else}}—{{end}}</span></div>
     </div>
-    
+
     {{if .Sample.Note}}
-    <div class="header-row" style="margin-top: 10px;">
-        <span class="header-label">Примечание:</span>
-        <span>{{.Sample.Note}}</span>
-    </div>
+    <div class="header-row"><span class="header-label">Примечание:</span><span>{{.Sample.Note}}</span></div>
+    {{end}}
+
+    {{if .SieveAnalyses}}
+    <div class="section-title">Зерновой состав</div>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 30%;">Размер сита, мм</th>
+                <th style="width: 35%;">Проход, %</th>
+                <th style="width: 35%;">Остаток, %</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .SieveAnalyses}}
+            <tr>
+                <td>{{printf "%.2f" .SieveSizeMM}}</td>
+                <td>{{printf "%.2f" .PassingPct}}</td>
+                <td>{{if .HasRetained}}{{printf "%.2f" .RetainedPct}}{{else}}—{{end}}</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    {{end}}
+
+    {{if .MixComponents}}
+    <div class="section-title">Состав смеси</div>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 28%;">Наименование</th>
+                <th style="width: 12%;">%, сверх 100</th>
+                <th style="width: 12%;">%, в 100</th>
+                <th style="width: 14%;">Дозировка / 1000 кг</th>
+                <th style="width: 20%;">Аддитив</th>
+                <th style="width: 14%;">% в битуме</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .MixComponents}}
+            <tr>
+                <td>{{.MaterialName}}</td>
+                <td>{{if .HasContentPct}}{{printf "%.2f" .ContentPct}}{{else}}—{{end}}</td>
+                <td>{{if .HasContentPct100}}{{printf "%.2f" .ContentPct100}}{{else}}—{{end}}</td>
+                <td>{{if .HasDosage}}{{printf "%.2f" .DosagePer1000g}}{{else}}—{{end}}</td>
+                <td>{{if .IsAdditive}}{{.AdditiveType}} {{.AdditiveName}}{{else}}—{{end}}</td>
+                <td>{{if .HasAdditivePct}}{{printf "%.2f" .AdditivePctInBinder}}{{else}}—{{end}}</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
     {{end}}
 
     <div class="section-title">Результаты испытаний</div>
-    
+
     {{if .Results}}
     <table>
         <thead>
             <tr>
-                <th style="width: 30%;">Метод</th>
-                <th style="width: 15%;">Значение</th>
-                <th style="width: 20%;">Норма</th>
-                <th style="width: 15%;">Соответствие</th>
-                <th style="width: 20%;">Отклонение</th>
+                <th style="width: 28%;">Метод</th>
+                <th style="width: 14%;">Значение</th>
+                <th style="width: 18%;">Норма</th>
+                <th style="width: 14%;">Соответствие</th>
+                <th style="width: 26%;">Отклонение / заметка</th>
             </tr>
         </thead>
         <tbody>
@@ -221,7 +283,15 @@
                         <span class="compliance-fail">{{.Compliance}}</span>
                     {{end}}
                 </td>
-                <td>{{.Deviation}}</td>
+                <td>
+                    {{if .Deviation}}{{.Deviation}}{{else}}—{{end}}
+                    {{if .RawInputs}}
+                    <div class="inputs-detail">
+                        <strong>Входные данные:</strong>
+                        {{range $k, $v := .RawInputs}}{{$k}}={{$v}}; {{end}}
+                    </div>
+                    {{end}}
+                </td>
             </tr>
             {{end}}
         </tbody>
@@ -231,11 +301,17 @@
     {{end}}
 
     <div class="footer-signature">
-        <div>Ответственное лицо:</div>
-        <div class="sign-line">Подпись оператора</div>
-        <div style="margin-top: 10px; font-size: 10px; color: #777;">
-            Дата формирования отчета: {{.FormattedDate}}
+        <div class="signatures">
+            <div class="sign-block">
+                <div class="sign-role">Начальник лаборатории</div>
+                <div class="sign-line">{{if .LabName}}{{.LabName}}{{else}}Подпись{{end}}</div>
+            </div>
+            <div class="sign-block">
+                <div class="sign-role">Ответственное лицо</div>
+                <div class="sign-line">{{if .ResponsiblePerson}}{{.ResponsiblePerson}}{{else}}Подпись{{end}}</div>
+            </div>
         </div>
+        <div class="generated">Дата формирования отчёта: {{.FormattedDate}}</div>
     </div>
 
 </body>

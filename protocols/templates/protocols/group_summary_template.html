@@ -155,9 +155,8 @@
             <div>Дата формирования: {{.GeneratedAt}}</div>
             <div>ID группы: {{.Group.ID}}</div>
             {{if .QRCodeData}}
-            <div style="margin-top: 8px; font-size: 8pt;">
-                <!-- QR-код можно сгенерировать через wkhtmltopdf или вставить как base64 -->
-                [QR: {{.QRCodeData}}]
+            <div style="margin-top: 8px; font-size: 8pt; color: #9ca3af;">
+                ID: {{.QRCodeData}}
             </div>
             {{end}}
         </div>
@@ -199,7 +198,7 @@
             </div>
             <div class="info-item">
                 <span class="info-label">Ответственный:</span>
-                <span class="info-value">{{if .Group.ResponsiblePersonID}}{{.Group.ResponsiblePersonID}}{{else}}—{{end}}</span>
+                <span class="info-value">{{if .Group.ResponsiblePersonName}}{{.Group.ResponsiblePersonName}}{{else}}—{{end}}</span>
             </div>
             <div class="info-item">
                 <span class="info-label">Всего протоколов:</span>
@@ -254,7 +253,7 @@
                         <strong>{{.MethodName}}</strong>
                         {{if .Unit}}<span style="color: #6b7280; font-weight: 400;">({{.Unit}})</span>{{end}}
                     </td>
-                    <td>{{if eq .AverageValue 0.0}}—{{else}}{{printf "%.2f" .AverageValue}}{{end}}</td>
+                    <td>{{if eq .TrialsCount 0}}—{{else}}{{printf "%.2f" .AverageValue}}{{end}}</td>
                     <td style="color: #4b5563; font-style: italic;">{{.NormDisplay}}</td>
                     <td>
                         {{if .IsCompliant}}

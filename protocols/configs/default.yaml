@@ -1,3 +1,12 @@
+app:
+  name: "ЛабСистема"
+  version: "0.1.0"
+  environment: "development"
+  frontend_dir: "frontend-react/dist"
+  templates_dir: "templates/protocols"
+  font_dir: "assets/fonts"
+  upload_dir: "uploads"
+
 auth:
   access_token_ttl: 150m
   refresh_token_ttl: 300m

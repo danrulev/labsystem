@@ -227,6 +227,7 @@ CREATE TABLE IF NOT EXISTS protocols (
     id TEXT PRIMARY KEY,
     sample_id TEXT NOT NULL,
     protocol_number TEXT, -- Номер документа
+    responsible_person_name TEXT,
     lab_name TEXT,
     operator_name TEXT,
     test_date TEXT DEFAULT (datetime('now')),

@@ -2,6 +2,14 @@ package app
 
 import (
 	"context"
+	"embed"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+
 	"desktop_lab/data"
 	"desktop_lab/internal/config"
 	"desktop_lab/internal/db"
@@ -11,13 +19,6 @@ import (
 	"desktop_lab/internal/server"
 	"desktop_lab/internal/service"
 	"desktop_lab/pkg/logger"
-	"embed"
-	"fmt"
-	"os"
-	"os/signal"
-	"path/filepath"
-	"sync"
-	"syscall"
 
 	"github.com/gen2brain/dlgs"
 	"github.com/jmoiron/sqlx"
@@ -36,7 +37,7 @@ type App struct {
 }
 
 // NewApp инициализирует и запускает приложение.
-func NewApp(wkhtmltopdfWindows []byte, fontFS, frontendFS embed.FS) error {
+func NewApp(wkhtmltopdfWindows []byte, fontFS embed.FS) error {
 	a := &App{}
 
 	// 1. Конфигурация
@@ -83,7 +84,7 @@ func NewApp(wkhtmltopdfWindows []byte, fontFS, frontendFS embed.FS) error {
 	// 7. Инициализация слоев приложения
 	repos := repository.NewRepository(dbConn, a.log)
 	svc := a.initServices(repos, wkhtmltopdfWindows)
-	handl := a.initHandlers(svc, frontendFS)
+	handl := a.initHandlers(svc)
 
 	a.ready = true
 	a.log.Info("Application initialized successfully")
@@ -134,13 +135,14 @@ func (a *App) initServices(repos *repository.Repository, wkhtmltopdfWindows []by
 }
 
 // initHandlers инициализирует обработчики.
-func (a *App) initHandlers(svc *service.Services, frontendFS embed.FS) *handler.Handler {
+func (a *App) initHandlers(svc *service.Services) *handler.Handler {
 	handl := handler.NewHandler(
 		svc.Auth, svc.Dimensions, svc.Materials, svc.Groups, svc.Profile,
 		svc.Protocols, svc.Reports, svc.Samples, svc.Standards, svc.QualityControl,
 		a, a.log, a.cfg.Auth.RefreshTokenTTL,
 	)
-	handl.SetFrontendFS(frontendFS)
+
+	handl.SetFrontendDir(a.cfg.App.FrontendDir)
 	return handl
 }
 

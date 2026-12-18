@@ -1,12 +1,14 @@
 package handler
 
 import (
-	"desktop_lab/internal/service"
-	"desktop_lab/pkg/ratelimiter"
-	"embed"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"desktop_lab/internal/service"
+	"desktop_lab/pkg/ratelimiter"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -32,8 +34,7 @@ type Handler struct {
 	standard        *service.StandardService
 	qualityControl  *service.QualityControlService
 	appRef          DatabaseSwitcher
-	frontendFS      embed.FS
-	frontendFSReady bool
+	frontendDir     string // ← путь к dist/ (например, "frontend-react/dist")
 	refreshTokenTTL time.Duration
 	rateLimiter     *ratelimiter.RateLimiter
 }
@@ -54,7 +55,6 @@ func NewHandler(
 	log *zap.Logger,
 	refreshTokenTTL time.Duration,
 ) *Handler {
-	// Создаем rate limiter: 10 запросов в секунду с burst до 20
 	rateLimiter := ratelimiter.NewRateLimiter(20, 10)
 
 	return &Handler{
@@ -69,16 +69,16 @@ func NewHandler(
 		standard:        standard,
 		qualityControl:  qualityControl,
 		appRef:          appRef,
+		frontendDir:     "frontend-react/dist", // ← путь к собранному React
 		log:             log,
 		refreshTokenTTL: refreshTokenTTL,
 		rateLimiter:     rateLimiter,
 	}
 }
 
-// SetFrontendFS устанавливает файловую систему для фронтенда.
-func (h *Handler) SetFrontendFS(fs embed.FS) {
-	h.frontendFS = fs
-	h.frontendFSReady = true
+// SetFrontendDir задаёт путь к папке со статикой React (dist).
+func (h *Handler) SetFrontendDir(dir string) {
+	h.frontendDir = dir
 }
 
 // Init инициализирует и настраивает HTTP-роутер.
@@ -112,16 +112,12 @@ func (h *Handler) Init() *gin.Engine {
 }
 
 // serveFrontend обрабатывает маршруты фронтенда.
+// Раздаёт статику из frontend-react/dist, для SPA-путей отдаёт index.html.
 func (h *Handler) serveFrontend(c *gin.Context) {
 	path := c.Request.URL.Path
 
 	// Игнорируем API
 	if strings.HasPrefix(path, "/api/") {
-		c.Status(http.StatusNotFound)
-		return
-	}
-
-	if !h.frontendFSReady {
 		c.Status(http.StatusNotFound)
 		return
 	}
@@ -132,9 +128,9 @@ func (h *Handler) serveFrontend(c *gin.Context) {
 		filePath = "index.html"
 	}
 
-	fullPath := "frontend/" + filePath
-	data, err := h.frontendFS.ReadFile(fullPath)
-	if err == nil {
+	// Пытаемся отдать файл из dist
+	fullPath := filepath.Join(h.frontendDir, filePath)
+	if data, err := os.ReadFile(fullPath); err == nil {
 		contentType := getContentType(filePath)
 		c.Header("Content-Type", contentType)
 		if strings.HasSuffix(filePath, ".html") {
@@ -146,10 +142,10 @@ func (h *Handler) serveFrontend(c *gin.Context) {
 		return
 	}
 
-	// SPA роутинг: отдаем index.html для путей без расширения
+	// SPA-роутинг: для путей без расширения отдаём index.html
 	if !strings.Contains(filePath, ".") {
-		indexData, errIndex := h.frontendFS.ReadFile("frontend/index.html")
-		if errIndex == nil {
+		indexPath := filepath.Join(h.frontendDir, "index.html")
+		if indexData, err := os.ReadFile(indexPath); err == nil {
 			c.Header("Content-Type", "text/html; charset=utf-8")
 			c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
 			c.Data(http.StatusOK, "text/html; charset=utf-8", indexData)
@@ -177,6 +173,14 @@ func getContentType(path string) string {
 		return "image/svg+xml"
 	case strings.HasSuffix(path, ".ico"):
 		return "image/x-icon"
+	case strings.HasSuffix(path, ".woff"):
+		return "font/woff"
+	case strings.HasSuffix(path, ".woff2"):
+		return "font/woff2"
+	case strings.HasSuffix(path, ".ttf"):
+		return "font/ttf"
+	case strings.HasSuffix(path, ".json"):
+		return "application/json"
 	default:
 		return "application/octet-stream"
 	}

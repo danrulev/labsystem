@@ -1,15 +1,27 @@
 package config
 
 import (
-	"desktop_lab/pkg/valid"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
+	"desktop_lab/pkg/valid"
+
 	"github.com/joho/godotenv"
 	"github.com/spf13/viper"
 )
+
+type AppCfg struct {
+	Name            string `mapstructure:"name" validate:"required"`
+	Version         string `mapstructure:"version"`
+	Environment     string `mapstructure:"environment" validate:"required,oneof=development staging production"`
+	FrontendDir     string `mapstructure:"frontend_dir" validate:"required"`
+	TemplatesDir    string `mapstructure:"templates_dir"`
+	FontDir         string `mapstructure:"font_dir"`
+	WkhtmltopdfPath string `mapstructure:"wkhtmltopdf_path"` // если бинарник не встраивается, а лежит на диске
+	UploadDir       string `mapstructure:"upload_dir"`
+}
 
 type AuthCfg struct {
 	AccessTokenTTL  time.Duration `mapstructure:"access_token_ttl" validate:"required"`
@@ -42,6 +54,7 @@ type LoggerConfig struct {
 }
 
 type Config struct {
+	App    AppCfg       `mapstructure:"app"`
 	Auth   AuthCfg      `mapstructure:"auth"`
 	Server ServerConfig `mapstructure:"server"`
 	DB     DBConfig     `mapstructure:"db"`
