@@ -5,19 +5,10 @@ import (
 	"time"
 
 	"desktop_lab/internal/config"
-	contextkeys "desktop_lab/internal/contextKey"
 	"desktop_lab/internal/models"
 
 	"go.uber.org/zap"
 )
-
-// Logger helper - centralized logging with context support
-func loggerWith(ctx context.Context, log *zap.Logger, fields ...zap.Field) *zap.Logger {
-	if reqID, ok := ctx.Value(contextkeys.RequestIDKey).(string); ok && reqID != "" {
-		return log.With(append([]zap.Field{zap.String("request_id", reqID)}, fields...)...)
-	}
-	return log.With(fields...)
-}
 
 type DimensionRepo interface {
 	GetAvailableDimensions(ctx context.Context) ([]models.ContextDimension, error)

@@ -2,13 +2,14 @@ package handler
 
 import (
 	"context"
-	contextkeys "desktop_lab/internal/contextKey"
-	"desktop_lab/pkg/ratelimiter"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
+
+	contextkeys "desktop_lab/internal/contextKey"
+	"desktop_lab/pkg/ratelimiter"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -30,7 +31,8 @@ func (h *Handler) rateLimitMiddleware(limiter *ratelimiter.RateLimiter) gin.Hand
 		clientIP := c.ClientIP()
 
 		if !limiter.Allow(clientIP) {
-			h.log.Warn("rate limit exceeded",
+			h.log.Warn(
+				"rate limit exceeded",
 				zap.String("client_ip", clientIP),
 				zap.String("path", c.Request.URL.Path),
 			)
@@ -60,7 +62,8 @@ func (h *Handler) logging() gin.HandlerFunc {
 		method := c.Request.Method
 		clientIP := c.ClientIP()
 
-		h.log.Debug("HTTP request started",
+		h.log.Debug(
+			"HTTP request started",
 			zap.String("request_id", requestID),
 			zap.String("method", method),
 			zap.String("path", path),
@@ -85,6 +88,9 @@ func (h *Handler) logging() gin.HandlerFunc {
 			zap.Duration("latency_ms", latency),
 			zap.Int("response_size_bytes", bodySize),
 		}
+		if userID, err := getUserID(c); err == nil {
+			fields = append(fields, zap.String("user_id", userID))
+		}
 
 		var logFn func(string, ...zap.Field)
 		switch {
@@ -100,66 +106,26 @@ func (h *Handler) logging() gin.HandlerFunc {
 	}
 }
 
-// loggerWith создает логгер с полями запроса.
-func (h *Handler) loggerWith(c *gin.Context, fields ...zap.Field) *zap.Logger {
-	base := []zap.Field{
-		zap.String("request_id", h.getRequestID(c)),
-		zap.String("client_ip", c.ClientIP()),
-	}
-	return h.log.With(append(base, fields...)...)
-}
-
 // authMiddleware проверяет аутентификацию пользователя и загружает роль.
 func (h *Handler) authMiddleware(c *gin.Context) {
 	_, err := getRefreshToken(c)
 	if err != nil {
-		// Для API запросов возвращаем JSON ошибку вместо редиректа
-		if c.GetHeader("Accept") == "application/json" || strings.HasPrefix(c.Request.URL.Path, "/api/") {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error":   "unauthorized",
-				"message": "Требуется авторизация",
-			})
-			c.Abort()
-			return
-		}
-		c.Redirect(http.StatusSeeOther, "/api/auth/login")
-		c.Abort()
+		h.newErrorResponse(c, http.StatusUnauthorized, "authMiddleware", "Требуется авторизация", err)
 		return
 	}
 
 	accessToken, err := getAccessToken(c)
 	if err != nil {
-		// Для API запросов возвращаем JSON ошибку вместо редиректа
-		if c.GetHeader("Accept") == "application/json" || strings.HasPrefix(c.Request.URL.Path, "/api/") {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error":   "unauthorized",
-				"message": "Требуется авторизация",
-			})
-			c.Abort()
-			return
-		}
-		c.Redirect(http.StatusUnauthorized, "/api/auth/login")
-		c.Abort()
+		h.newErrorResponse(c, http.StatusUnauthorized, "authMiddleware", "Требуется авторизация", err)
 		return
 	}
 
 	userID, err := h.auth.ParseToken(c.Request.Context(), accessToken)
 	if err != nil {
-		// Для API запросов возвращаем JSON ошибку вместо редиректа
-		if c.GetHeader("Accept") == "application/json" || strings.HasPrefix(c.Request.URL.Path, "/api/") {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error":   "unauthorized",
-				"message": "Недействительный токен",
-			})
-			c.Abort()
-			return
-		}
-		c.Redirect(http.StatusSeeOther, "/api/auth/login")
-		c.Abort()
+		h.newErrorResponse(c, http.StatusUnauthorized, "authMiddleware", "Недействительный токен", err)
 		return
 	}
 
-	// Сохраняем userID и роль в контексте
 	c.Set(userIDKey, userID)
 	c.Next()
 }
@@ -211,23 +177,4 @@ func getRefreshToken(c *gin.Context) (string, error) {
 	}
 
 	return tokenID, nil
-}
-
-// getUserIDFromContext извлекает ID пользователя из контекста Gin.
-func getUserIDFromContext(c *gin.Context) (string, error) {
-	id, exists := c.Get(userIDKey)
-	if !exists {
-		return "", fmt.Errorf("user id not found in context")
-	}
-
-	userID, ok := id.(string)
-	if !ok {
-		return "", fmt.Errorf("invalid user id format")
-	}
-
-	if userID == "" {
-		return "", fmt.Errorf("invalid user id")
-	}
-
-	return userID, nil
 }

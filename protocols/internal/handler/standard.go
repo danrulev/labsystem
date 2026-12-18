@@ -1,8 +1,10 @@
 package handler
 
 import (
-	"desktop_lab/internal/models"
 	"net/http"
+
+	"desktop_lab/internal/models"
+	"desktop_lab/pkg/valid"
 
 	"github.com/gin-gonic/gin"
 )
@@ -29,13 +31,18 @@ func (h *Handler) initStandardRoutes(api *gin.RouterGroup) {
 }
 
 func (h *Handler) createStandard(c *gin.Context) {
-	var req models.CreateStandardRequest
-	if err := c.BindJSON(&req); err != nil {
+	var input models.CreateStandardRequest
+	if err := c.BindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createStandard", "invalid data", err)
 		return
 	}
 
-	id, err := h.standard.CreateStandard(c.Request.Context(), req)
+	if err := valid.ValidateStruct(input); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		return
+	}
+
+	id, err := h.standard.CreateStandard(c.Request.Context(), input)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createStandard", "service error", err)
 		return

@@ -3,10 +3,12 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
 	"encoding/json"
 	"fmt"
 	"time"
+
+	contextkeys "desktop_lab/internal/contextKey"
+	"desktop_lab/internal/models"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
@@ -37,7 +39,7 @@ func (r *AuditRepo) Create(ctx context.Context, audit *models.AuditLog) error {
 	if audit.OldValues != nil {
 		oldValuesJSON, err = json.Marshal(audit.OldValues)
 		if err != nil {
-			r.log.Error("failed to marshal old_values", zap.Error(err))
+			contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 			return fmt.Errorf("marshal old_values: %w", err)
 		}
 	}
@@ -45,12 +47,13 @@ func (r *AuditRepo) Create(ctx context.Context, audit *models.AuditLog) error {
 	if audit.NewValues != nil {
 		newValuesJSON, err = json.Marshal(audit.NewValues)
 		if err != nil {
-			r.log.Error("failed to marshal new_values", zap.Error(err))
+			contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 			return fmt.Errorf("marshal new_values: %w", err)
 		}
 	}
 
-	_, err = r.db.ExecContext(ctx, query,
+	_, err = r.db.ExecContext(
+		ctx, query,
 		audit.UserID,
 		audit.UserName,
 		audit.Action,
@@ -62,7 +65,7 @@ func (r *AuditRepo) Create(ctx context.Context, audit *models.AuditLog) error {
 		audit.UserAgent,
 	)
 	if err != nil {
-		r.log.Error("failed to create audit log", zap.Error(err))
+		contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 		return fmt.Errorf("create audit log: %w", err)
 	}
 
@@ -99,7 +102,7 @@ func (r *AuditRepo) GetByID(ctx context.Context, id int64) (*models.AuditLog, er
 		return nil, nil
 	}
 	if err != nil {
-		r.log.Error("failed to get audit log", zap.Error(err))
+		contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 		return nil, fmt.Errorf("get audit log: %w", err)
 	}
 
@@ -159,6 +162,8 @@ func (r *AuditRepo) List(ctx context.Context, filter models.AuditLogFilter) ([]*
 
 	if len(whereConditions) > 0 {
 		baseQuery += " AND " + joinStrings(whereConditions, " AND ")
+		contextkeys.LoggerWith(ctx, r.log, zap.Any("audit filter fields", whereConditions))
+
 	}
 
 	// Получение общего количества
@@ -170,7 +175,7 @@ func (r *AuditRepo) List(ctx context.Context, filter models.AuditLogFilter) ([]*
 	var total int
 	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
-		r.log.Error("failed to count audit logs", zap.Error(err))
+		contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 		return nil, 0, fmt.Errorf("count audit logs: %w", err)
 	}
 
@@ -180,7 +185,7 @@ func (r *AuditRepo) List(ctx context.Context, filter models.AuditLogFilter) ([]*
 
 	rows, err := r.db.QueryContext(ctx, baseQuery, args...)
 	if err != nil {
-		r.log.Error("failed to list audit logs", zap.Error(err))
+		contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 		return nil, 0, fmt.Errorf("list audit logs: %w", err)
 	}
 	defer rows.Close()
@@ -204,7 +209,7 @@ func (r *AuditRepo) List(ctx context.Context, filter models.AuditLogFilter) ([]*
 			&audit.CreatedAt,
 		)
 		if err != nil {
-			r.log.Error("failed to scan audit log", zap.Error(err))
+			contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 			return nil, 0, fmt.Errorf("scan audit log: %w", err)
 		}
 
@@ -219,7 +224,7 @@ func (r *AuditRepo) List(ctx context.Context, filter models.AuditLogFilter) ([]*
 	}
 
 	if err = rows.Err(); err != nil {
-		r.log.Error("audit logs iteration error", zap.Error(err))
+		contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 		return nil, 0, fmt.Errorf("audit logs iteration: %w", err)
 	}
 
@@ -232,12 +237,10 @@ func (r *AuditRepo) DeleteOld(ctx context.Context, olderThan time.Time) (int64, 
 
 	result, err := r.db.ExecContext(ctx, query, olderThan)
 	if err != nil {
-		r.log.Error("failed to delete old audit logs", zap.Error(err))
+		contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 		return 0, fmt.Errorf("delete old audit logs: %w", err)
 	}
 
 	affected, _ := result.RowsAffected()
 	return affected, nil
 }
-
-// Helper функция для объединения условий

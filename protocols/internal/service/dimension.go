@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+
+	contextkeys "desktop_lab/internal/contextKey"
 	"desktop_lab/internal/models"
 
 	"go.uber.org/zap"
@@ -17,7 +19,7 @@ func NewDimensionService(repo DimensionRepo, log *zap.Logger) *DimensionService 
 }
 
 func (s *DimensionService) GetAvailableDimensions(ctx context.Context) ([]models.ContextDimension, error) {
-	log := loggerWith(ctx, s.log, zap.String("service_name", "GetAvailableDimensions"))
+	log := contextkeys.LoggerWith(ctx, s.log, zap.String("service_name", "GetAvailableDimensions"))
 	log.Debug("getting available dimensions")
 
 	dimensions, err := s.repo.GetAvailableDimensions(ctx)
@@ -36,7 +38,7 @@ func (s *DimensionService) GetAvailableDimensions(ctx context.Context) ([]models
 }
 
 func (s *DimensionService) AddDimension(ctx context.Context, dim models.ContextDimension) error {
-	log := loggerWith(ctx, s.log, zap.String("service_name", "AddDimension"))
+	log := contextkeys.LoggerWith(ctx, s.log, zap.String("service_name", "AddDimension"))
 	log.Debug("adding new dimension", zap.String("key_name", dim.KeyName), zap.String("label", dim.Label))
 
 	err := s.repo.AddDimension(ctx, dim)
@@ -50,7 +52,8 @@ func (s *DimensionService) AddDimension(ctx context.Context, dim models.ContextD
 }
 
 func (s *DimensionService) UpdatePossibleValues(ctx context.Context, id string, values []string) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "UpdatePossibleValues"),
 		zap.String("dimension_id", id),
 		zap.Int("values_count", len(values)),
@@ -68,7 +71,8 @@ func (s *DimensionService) UpdatePossibleValues(ctx context.Context, id string, 
 }
 
 func (s *DimensionService) DeletePossibleValues(ctx context.Context, id string) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "DeletePossibleValues"),
 		zap.String("dimension_id", id),
 	)
@@ -85,7 +89,8 @@ func (s *DimensionService) DeletePossibleValues(ctx context.Context, id string) 
 }
 
 func (s *DimensionService) DeleteDimension(ctx context.Context, id string) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "DeleteDimension"),
 		zap.String("dimension_id", id),
 	)
@@ -102,7 +107,8 @@ func (s *DimensionService) DeleteDimension(ctx context.Context, id string) error
 }
 
 func (s *DimensionService) GetDimensionByKey(ctx context.Context, key string) (models.ContextDimension, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetDimensionByKey"),
 		zap.String("dimension_key", key),
 	)

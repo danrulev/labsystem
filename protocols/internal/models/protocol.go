@@ -34,41 +34,41 @@ type GetProtocolByIDRequest struct {
 }
 
 type UpdateProtocolRequest struct {
-	GroupID               *string           `json:"group_id" db:"group_id"`
-	LabName               *string           `json:"lab_name" db:"lab_name"`
-	OperatorName          *string           `json:"operator_name" db:"operator_name"`
-	ResponsiblePersonName *string           `json:"responsible_person_name,omitempty" db:"responsible_person_name"`
-	TestDate              *time.Time        `json:"test_date,omitempty" db:"test_date"`
-	SampleNumber          *string           `json:"sample_number" db:"sample_number"`
-	CollectionPlace       *string           `json:"collection_place" db:"collection_place"`
-	CollectionDate        *time.Time        `json:"collection_date,omitempty" db:"collection_date"`
-	ContextParams         map[string]string `json:"context_params" db:"context_params"`
-	Note                  *string           `json:"note,omitempty" db:"note"`
+	GroupID               *string           `json:"group_id,omitempty" validate:"omitempty,uuid" label:"Группа"`
+	LabName               *string           `json:"lab_name,omitempty" validate:"omitempty,min=1,max=255" label:"Лаборатория"`
+	OperatorName          *string           `json:"operator_name,omitempty" validate:"omitempty,min=1,max=255" label:"Оператор"`
+	ResponsiblePersonName *string           `json:"responsible_person_name,omitempty" validate:"omitempty,max=255" label:"Ответственное лицо"`
+	TestDate              *time.Time        `json:"test_date,omitempty" label:"Дата испытания"`
+	SampleNumber          *string           `json:"sample_number,omitempty" validate:"omitempty,min=1,max=100" label:"Номер пробы"`
+	CollectionPlace       *string           `json:"collection_place,omitempty" validate:"omitempty,max=500" label:"Место отбора"`
+	CollectionDate        *time.Time        `json:"collection_date,omitempty" label:"Дата отбора"`
+	ContextParams         map[string]string `json:"context_params,omitempty" label:"Параметры контекста"`
+	Note                  *string           `json:"note,omitempty" validate:"omitempty,max=2000" label:"Заметка"`
 }
 
 type CreateProtocolRequest struct {
-	GroupID               string            `json:"group_id"`
-	Sample                CreateSampleDTO   `json:"sample"`
-	LabName               string            `json:"lab_name"`
-	OperatorName          string            `json:"operator_name"`
-	ResponsiblePersonName *string           `json:"responsible_person_name,omitempty"`
-	Note                  string            `json:"note"`
-	Results               []CreateResultDTO `json:"results"`
+	GroupID               string            `json:"group_id" validate:"required,uuid" label:"Группа"`
+	Sample                CreateSampleDTO   `json:"sample" validate:"required" label:"Проба"`
+	LabName               string            `json:"lab_name" validate:"required,min=1,max=255" label:"Лаборатория"`
+	OperatorName          string            `json:"operator_name" validate:"required,min=1,max=255" label:"Оператор"`
+	ResponsiblePersonName *string           `json:"responsible_person_name,omitempty" validate:"omitempty,max=255" label:"Ответственное лицо"`
+	Note                  string            `json:"note,omitempty" validate:"max=2000" label:"Заметка"`
+	Results               []CreateResultDTO `json:"results" validate:"required,min=1,dive" label:"Результаты"`
 }
 
 type CreateResultDTO struct {
-	MethodID  string            `json:"method_id"`
-	RawInputs map[string]string `json:"raw_inputs"`
-	Note      string            `json:"note,omitempty"`
+	MethodID  string            `json:"method_id" validate:"required,uuid" label:"Метод"`
+	RawInputs map[string]string `json:"raw_inputs" label:"Входные данные"`
+	Note      string            `json:"note,omitempty" validate:"max=1000" label:"Заметка"`
 }
 
 type CreateProtocolForSampleRequest struct {
-	LabName               string            `json:"lab_name"`
-	OperatorName          string            `json:"operator_name"`
-	ResponsiblePersonName string            `json:"responsible_person_name,omitempty"`
-	Note                  string            `json:"note"`
-	ContextParams         map[string]string `json:"context_params,omitempty"` // ← NEW
-	Results               []CreateResultDTO `json:"results"`
+	LabName               string            `json:"lab_name" validate:"required,min=1,max=255" label:"Лаборатория"`
+	OperatorName          string            `json:"operator_name" validate:"required,min=1,max=255" label:"Оператор"`
+	ResponsiblePersonName string            `json:"responsible_person_name,omitempty" validate:"max=255" label:"Ответственное лицо"`
+	Note                  string            `json:"note,omitempty" validate:"max=2000" label:"Заметка"`
+	ContextParams         map[string]string `json:"context_params,omitempty" label:"Параметры контекста"`
+	Results               []CreateResultDTO `json:"results" validate:"required,min=1,dive" label:"Результаты"`
 }
 
 type FullProtocolResponse struct {

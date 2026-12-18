@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
-	"desktop_lab/internal/models"
 	"fmt"
+
+	contextkeys "desktop_lab/internal/contextKey"
+	"desktop_lab/internal/models"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -19,7 +21,8 @@ func NewMaterialService(repo MaterialRepo, log *zap.Logger) *MaterialService {
 }
 
 func (s *MaterialService) Create(ctx context.Context, name, code string) (models.Material, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "Create"),
 		zap.String("material_name", name),
 		zap.String("material_code", code),
@@ -47,7 +50,7 @@ func (s *MaterialService) Create(ctx context.Context, name, code string) (models
 }
 
 func (s *MaterialService) GetAll(ctx context.Context) ([]models.Material, error) {
-	log := loggerWith(ctx, s.log, zap.String("service_name", "GetAll"))
+	log := contextkeys.LoggerWith(ctx, s.log, zap.String("service_name", "GetAll"))
 	log.Debug("fetching all materials")
 
 	mats, err := s.repo.GetAll(ctx)
@@ -61,7 +64,8 @@ func (s *MaterialService) GetAll(ctx context.Context) ([]models.Material, error)
 }
 
 func (s *MaterialService) GetByID(ctx context.Context, id string) (models.Material, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetByID"),
 		zap.String("material_id", id),
 	)
@@ -83,7 +87,8 @@ func (s *MaterialService) GetByID(ctx context.Context, id string) (models.Materi
 }
 
 func (s *MaterialService) GetOrCreate(ctx context.Context, name, code string) (string, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetOrCreate"),
 		zap.String("material_name", name),
 		zap.String("material_code", code),
@@ -117,7 +122,8 @@ func (s *MaterialService) GetOrCreate(ctx context.Context, name, code string) (s
 }
 
 func (s *MaterialService) GetContextDimensionsByMaterialID(ctx context.Context, materialID string) ([]models.ContextDimension, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetContextDimensionsByMaterialID"),
 		zap.String("material_id", materialID),
 	)
@@ -134,7 +140,8 @@ func (s *MaterialService) GetContextDimensionsByMaterialID(ctx context.Context, 
 }
 
 func (s *MaterialService) AddContextDimensionToMaterial(ctx context.Context, materialID, dimensionID string, isRequired bool) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "AddContextDimensionToMaterial"),
 		zap.String("material_id", materialID),
 		zap.String("dimension_id", dimensionID),
@@ -153,7 +160,8 @@ func (s *MaterialService) AddContextDimensionToMaterial(ctx context.Context, mat
 }
 
 func (s *MaterialService) DeleteContextDimensionFromMaterial(ctx context.Context, materialID, dimensionID string) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "DeleteContextDimensionFromMaterial"),
 		zap.String("material_id", materialID),
 		zap.String("dimension_id", dimensionID),

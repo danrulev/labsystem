@@ -3,9 +3,11 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
 	"encoding/json"
 	"fmt"
+
+	contextkeys "desktop_lab/internal/contextKey"
+	"desktop_lab/internal/models"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -24,9 +26,10 @@ func NewDimensionRepo(db *sqlx.DB, log *zap.Logger) *DimensionRepo {
 // GetAvailableDimensions возвращает все доступные измерения из глобального справочника
 func (r *DimensionRepo) GetAvailableDimensions(ctx context.Context) ([]models.ContextDimension, error) {
 	const query = `SELECT id, key_name, label, data_type, possible_values FROM context_dimensions ORDER BY label`
-	
+
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
+		contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
 		return nil, err
 	}
 	defer rows.Close()
@@ -38,7 +41,7 @@ func (r *DimensionRepo) GetAvailableDimensions(ctx context.Context) ([]models.Co
 		if err := rows.Scan(&d.ID, &d.KeyName, &d.Label, &d.DataType, &possibleValuesRaw); err != nil {
 			return nil, err
 		}
-		
+
 		if possibleValuesRaw.Valid && possibleValuesRaw.String != "" && possibleValuesRaw.String != "null" {
 			if err := json.Unmarshal([]byte(possibleValuesRaw.String), &d.PossibleValues); err != nil {
 				d.PossibleValues = []string{}
@@ -48,14 +51,14 @@ func (r *DimensionRepo) GetAvailableDimensions(ctx context.Context) ([]models.Co
 		}
 		dims = append(dims, d)
 	}
-	
+
 	return dims, rows.Err()
 }
 
 // GetDimensionByID получает измерение по ID
 func (r *DimensionRepo) GetDimensionByID(ctx context.Context, id string) (models.ContextDimension, error) {
 	const query = `SELECT id, key_name, label, data_type, possible_values FROM context_dimensions WHERE id = ?`
-	
+
 	var d models.ContextDimension
 	var possibleValuesRaw sql.NullString
 
@@ -90,7 +93,8 @@ func (r *DimensionRepo) AddDimension(ctx context.Context, dim models.ContextDime
 		valuesJSON = string(b)
 	}
 
-	_, err := r.db.ExecContext(ctx,
+	_, err := r.db.ExecContext(
+		ctx,
 		`INSERT INTO context_dimensions (id, key_name, label, data_type, possible_values) VALUES (?, ?, ?, ?, ?)`,
 		id, dim.KeyName, dim.Label, dim.DataType, valuesJSON,
 	)
@@ -108,7 +112,8 @@ func (r *DimensionRepo) UpdatePossibleValues(ctx context.Context, id string, val
 		valuesJSON = string(b)
 	}
 
-	res, err := r.db.ExecContext(ctx,
+	res, err := r.db.ExecContext(
+		ctx,
 		`UPDATE context_dimensions SET possible_values = ? WHERE id = ?`,
 		valuesJSON, id,
 	)

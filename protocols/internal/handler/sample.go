@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"desktop_lab/internal/models"
+	"desktop_lab/pkg/valid"
 
 	"github.com/gin-gonic/gin"
 )
@@ -23,16 +24,22 @@ func (h *Handler) initSampleRoutes(api *gin.RouterGroup) {
 }
 
 func (h *Handler) createSample(c *gin.Context) {
-	var dto models.CreateSampleDTO
-	if err := c.BindJSON(&dto); err != nil {
+	var input models.CreateSampleDTO
+	if err := c.BindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusBadRequest, "createSample", "invalid data", err)
 		return
 	}
-	if dto.GroupID == "" {
+
+	if err := valid.ValidateStruct(input); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		return
+	}
+
+	if input.GroupID == "" {
 		h.newErrorResponse(c, http.StatusBadRequest, "createSample", "group_id is required", nil)
 		return
 	}
-	sample, err := h.sample.CreateSample(c.Request.Context(), dto, dto.GroupID)
+	sample, err := h.sample.CreateSample(c.Request.Context(), input, input.GroupID)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createSample", "service error", err)
 		return
@@ -101,13 +108,18 @@ func (h *Handler) updateSample(c *gin.Context) {
 		return
 	}
 
-	var dto models.UpdateSampleDTO
-	if err := c.BindJSON(&dto); err != nil {
+	var input models.UpdateSampleDTO
+	if err := c.BindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusBadRequest, "updateSample", "invalid data", err)
 		return
 	}
 
-	sample, err := h.sample.UpdateSample(c.Request.Context(), id, dto)
+	if err := valid.ValidateStruct(input); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		return
+	}
+
+	sample, err := h.sample.UpdateSample(c.Request.Context(), id, input)
 	if err != nil {
 		if err.Error() == "sample not found" {
 			h.newErrorResponse(c, http.StatusNotFound, "updateSample", "sample not found", err)

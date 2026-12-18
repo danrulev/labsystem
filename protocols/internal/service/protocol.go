@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	contextkeys "desktop_lab/internal/contextKey"
 	"desktop_lab/internal/models"
 
 	"github.com/google/uuid"
@@ -52,7 +53,7 @@ func NewProtocolService(
 // Это обеспечивает атомарность: либо создаются оба объекта, либо ни одного.
 // Вся бизнес-логика (вычисление формул, валидация лимитов) выполняется в сервисном слое.
 func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req models.CreateProtocolRequest) (models.Protocol, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "CreateProtocolWithSample"),
 		zap.String("group_id", req.GroupID),
@@ -190,7 +191,7 @@ func (s *ProtocolService) createProtocolWithCache(
 	results []models.CreateResultDTO,
 	methodsCache map[string]models.TestMethodFull,
 ) (models.Protocol, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "createProtocolWithCache"),
 		zap.String("protocol_id", protocol.ID),
@@ -321,7 +322,7 @@ func (s *ProtocolService) createProtocolWithCache(
 }
 
 func (s *ProtocolService) CreateProtocolForSample(ctx context.Context, sampleID string, req models.CreateProtocolForSampleRequest) (models.Protocol, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "CreateProtocolForSample"),
 		zap.String("sample_id", sampleID),
@@ -387,7 +388,7 @@ func (s *ProtocolService) createProtocolLegacy(
 	sample models.SampleFull,
 	results []models.CreateResultDTO,
 ) (models.Protocol, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "createProtocolLegacy"),
 		zap.String("protocol_id", protocol.ID),
@@ -635,7 +636,7 @@ func (s *ProtocolService) parseManualValue(rawInputs map[string]string, outMap *
 // processResults обрабатывает результаты тестов: вычисляет формулы и валидирует лимиты.
 // Возвращает готовые для сохранения результаты с вычисленными значениями.
 func (s *ProtocolService) processResults(ctx context.Context, inputResults []models.CreateResultDTO, sample models.Sample) ([]models.TestResult, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "processResults"),
 		zap.Int("results_count", len(inputResults)),
@@ -814,7 +815,7 @@ func (s *ProtocolService) saveProtocol(
 	sample models.SampleFull,
 	results []models.TestResult,
 ) (models.Protocol, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "saveProtocol"),
 		zap.String("protocol_id", protocol.ID),
@@ -855,7 +856,7 @@ func (s *ProtocolService) saveProtocol(
 
 // GetProtocolFull - загрузка полного протокола
 func (s *ProtocolService) GetProtocolFull(ctx context.Context, id string) (models.ProtocolFull, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GetProtocolFull"),
 		zap.String("protocol_id", id),
@@ -878,7 +879,7 @@ func (s *ProtocolService) GetProtocolFull(ctx context.Context, id string) (model
 
 // GetProtocolsByGroupID - список протоколов группы
 func (s *ProtocolService) GetProtocolsByGroupID(ctx context.Context, groupID string) ([]models.Protocol, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GetProtocolsByGroupID"),
 		zap.String("group_id", groupID),
@@ -897,7 +898,7 @@ func (s *ProtocolService) GetProtocolsByGroupID(ctx context.Context, groupID str
 
 // GetList - пагинированный список протоколов
 func (s *ProtocolService) GetList(ctx context.Context, filter models.ProtocolListFilter) (models.ProtocolListResponse, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GetList"),
 		zap.Int64("limit", filter.Limit),
@@ -923,7 +924,7 @@ func (s *ProtocolService) GetList(ctx context.Context, filter models.ProtocolLis
 
 // GetGroupSummary - сводный отчёт по группе (с кэшированием)
 func (s *ProtocolService) GetGroupSummary(ctx context.Context, groupID string) (models.GroupSummary, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GetGroupSummary"),
 		zap.String("group_id", groupID),
@@ -1088,7 +1089,7 @@ func (s *ProtocolService) generateProtocolNumber(ctx context.Context, protocolID
 
 // UpdateProtocol - обновление черновика
 func (s *ProtocolService) UpdateProtocol(ctx context.Context, id string, req models.UpdateProtocolRequest) error {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "UpdateProtocol"),
 		zap.String("protocol_id", id),
@@ -1117,7 +1118,7 @@ func (s *ProtocolService) UpdateProtocol(ctx context.Context, id string, req mod
 
 // UpdateProtocolStatus - смена статуса
 func (s *ProtocolService) UpdateProtocolStatus(ctx context.Context, id string, status string) error {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "UpdateProtocolStatus"),
 		zap.String("protocol_id", id),
@@ -1136,7 +1137,7 @@ func (s *ProtocolService) UpdateProtocolStatus(ctx context.Context, id string, s
 
 // DeleteProtocol - удаление
 func (s *ProtocolService) DeleteProtocol(ctx context.Context, id string) error {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "DeleteProtocol"),
 		zap.String("protocol_id", id),

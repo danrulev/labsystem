@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	contextkeys "desktop_lab/internal/contextKey"
 	"desktop_lab/internal/models"
 
 	"github.com/google/uuid"
@@ -35,7 +36,7 @@ func (s *SampleService) GetList(ctx context.Context, filter models.SampleListFil
 
 // CreateSample создает пробу отдельно (если нужно без протокола сразу)
 func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampleDTO, groupID string) (models.SampleFull, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "CreateSample"),
 		zap.String("group_id", groupID),
@@ -133,7 +134,7 @@ func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampl
 // UpdateSample обновляет данные пробы с валидацией и логированием.
 // Все поля DTO — опциональны. nil = «не менять», не-nil = «присвоить» (включая пустые значения).
 func (s *SampleService) UpdateSample(ctx context.Context, id string, dto models.UpdateSampleDTO) (models.SampleFull, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "UpdateSample"),
 		zap.String("sample_id", id),
@@ -255,7 +256,7 @@ func (s *SampleService) UpdateSample(ctx context.Context, id string, dto models.
 
 // DeleteSample удаляет пробу по ID
 func (s *SampleService) DeleteSample(ctx context.Context, id string) error {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "DeleteSample"),
 		zap.String("sample_id", id),
@@ -291,7 +292,7 @@ func (s *SampleService) DeleteSample(ctx context.Context, id string) error {
 
 // GetSampleByID возвращает пробу по ID
 func (s *SampleService) GetSampleByID(ctx context.Context, id string) (models.Sample, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GetSampleByID"),
 		zap.String("sample_id", id),
@@ -321,7 +322,7 @@ func (s *SampleService) GetSampleByID(ctx context.Context, id string) (models.Sa
 
 // GetSamplesByGroupID возвращает все пробы группы
 func (s *SampleService) GetSamplesByGroupID(ctx context.Context, groupID string) ([]models.Sample, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GetSamplesByGroupID"),
 		zap.String("group_id", groupID),

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	contextkeys "desktop_lab/internal/contextKey"
 	"desktop_lab/internal/models"
 
 	"github.com/SebastiaanKlippert/go-wkhtmltopdf"
@@ -49,7 +50,7 @@ func NewReportService(
 
 // GenerateProtocolPDF генерирует PDF для конкретного протокола
 func (s *ReportService) GenerateProtocolPDF(ctx context.Context, protocolID string) ([]byte, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GenerateProtocolPDF"),
 		zap.String("protocol_id", protocolID),
@@ -200,7 +201,7 @@ type ProtocolTrialView struct {
 
 // GenerateGroupSummaryPDF генерирует сводный PDF-отчёт по группе
 func (s *ReportService) GenerateGroupSummaryPDF(ctx context.Context, groupID string) ([]byte, error) {
-	log := loggerWith(
+	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GenerateGroupSummaryPDF"),
 		zap.String("group_id", groupID),

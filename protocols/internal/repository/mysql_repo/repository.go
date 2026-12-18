@@ -2,6 +2,7 @@ package mysql_repo
 
 import (
 	"context"
+
 	contextkeys "desktop_lab/internal/contextKey"
 
 	"github.com/jmoiron/sqlx"
@@ -39,21 +40,8 @@ func NewRepository(db *sqlx.DB, log *zap.Logger) *Repository {
 	}
 }
 
-func loggerWith(ctx context.Context, log *zap.Logger, fields ...zap.Field) *zap.Logger {
-	requestID := ctx.Value(contextkeys.RequestIDKey)
-
-	// Безопасно проверяем, есть ли request_id в контексте
-	if reqID, ok := requestID.(string); ok && reqID != "" {
-		return log.With(append([]zap.Field{zap.String("request_id", reqID)}, fields...)...)
-	}
-
-	// Если request_id нет (например, при сидировании БД или фоновых задачах),
-	// просто добавляем остальные поля без request_id
-	return log.With(fields...)
-}
-
 func logQuery(ctx context.Context, log *zap.Logger, operation, table string, fields ...zap.Field) *zap.Logger {
-	return loggerWith(ctx, log, append([]zap.Field{
+	return contextkeys.LoggerWith(ctx, log, append([]zap.Field{
 		zap.String("repo", "DimensionRepo"),
 		zap.String("operation", operation),
 		zap.String("table", table),

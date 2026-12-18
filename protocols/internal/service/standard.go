@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
-	"desktop_lab/internal/models"
 	"fmt"
 	"sync"
 	"time"
+
+	contextkeys "desktop_lab/internal/contextKey"
+	"desktop_lab/internal/models"
 
 	lru "github.com/hashicorp/golang-lru/v2"
 	"go.uber.org/zap"
@@ -93,7 +95,8 @@ func (s *StandardService) invalidateCache(standardID string) {
 
 // CreateStandard - создание стандарта с инвалидацией кэша
 func (s *StandardService) CreateStandard(ctx context.Context, req models.CreateStandardRequest) (string, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "CreateStandard"),
 		zap.String("material_id", req.MaterialID),
 		zap.String("standard_name", req.Name),
@@ -132,7 +135,8 @@ func (s *StandardService) CreateStandard(ctx context.Context, req models.CreateS
 
 // GetByMaterialID - загрузка списка стандартов
 func (s *StandardService) GetByMaterialID(ctx context.Context, materialID string) ([]models.Standard, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetByMaterialID"),
 		zap.String("material_id", materialID),
 	)
@@ -152,7 +156,8 @@ func (s *StandardService) GetByMaterialID(ctx context.Context, materialID string
 
 // GetMethodDetails - загрузка деталей метода (без кэша)
 func (s *StandardService) GetMethodDetails(ctx context.Context, methodID string) (models.TestMethodFull, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetMethodDetails"),
 		zap.String("method_id", methodID),
 	)
@@ -194,7 +199,8 @@ func (s *StandardService) GetMethodDetails(ctx context.Context, methodID string)
 
 // GetMethodsByStandardID - загрузка методов с проверкой кэша
 func (s *StandardService) GetMethodsByStandardID(ctx context.Context, standardID string) ([]models.TestMethod, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetMethodsByStandardID"),
 		zap.String("standard_id", standardID),
 	)
@@ -231,7 +237,8 @@ func (s *StandardService) GetMethodsByStandardID(ctx context.Context, standardID
 
 // GetMethodsFullByStandardIDWithCache - основной метод с полным кэшированием
 func (s *StandardService) GetMethodsFullByStandardIDWithCache(ctx context.Context, standardID string) (map[string]models.TestMethodFull, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetMethodsFullByStandardIDWithCache"),
 		zap.String("standard_id", standardID),
 	)
@@ -278,7 +285,8 @@ func (s *StandardService) GetMethodsFullByStandardIDWithCache(ctx context.Contex
 
 // GetStandardDimensions - загрузка измерений стандарта
 func (s *StandardService) GetStandardDimensions(ctx context.Context, standardID string) ([]models.ContextDimension, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetStandardDimensions"),
 		zap.String("standard_id", standardID),
 	)
@@ -298,7 +306,8 @@ func (s *StandardService) GetStandardDimensions(ctx context.Context, standardID 
 
 // GetStandardFull - загрузка полного контекста стандарта
 func (s *StandardService) GetStandardFull(ctx context.Context, standardID string) (models.StandardContext, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetStandardFull"),
 		zap.String("standard_id", standardID),
 	)
@@ -332,7 +341,8 @@ func (s *StandardService) InvalidateStandardCache(standardID string) {
 
 // LinkDimensionToStandard - привязка измерения к стандарту
 func (s *StandardService) LinkDimensionToStandard(ctx context.Context, standardID, dimensionID string) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "LinkDimensionToStandard"),
 		zap.String("standard_id", standardID),
 		zap.String("dimension_id", dimensionID),

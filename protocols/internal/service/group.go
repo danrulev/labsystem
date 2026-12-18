@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
-	"desktop_lab/internal/models"
 	"fmt"
+
+	contextkeys "desktop_lab/internal/contextKey"
+	"desktop_lab/internal/models"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -18,34 +20,35 @@ func NewExperimentGroupService(repo ExperimentGroupRepo, log *zap.Logger) *Exper
 	return &ExperimentGroupService{repo: repo, log: log}
 }
 
-func (s *ExperimentGroupService) Create(ctx context.Context, name, projectName, location, materialID, objectType, customer, contractNumber, status, responsiblePersonID, description string) (models.ExperimentGroup, error) {
-	log := loggerWith(ctx, s.log,
+func (s *ExperimentGroupService) Create(ctx context.Context, group models.CreateGroupDTO) (models.ExperimentGroup, error) {
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "Create"),
-		zap.String("group_name", name),
-		zap.String("project_name", projectName),
-		zap.String("location", location),
-		zap.String("material_id", materialID),
-		zap.String("object_type", objectType),
-		zap.String("customer", customer),
-		zap.String("contract_number", contractNumber),
-		zap.String("status", status),
-		zap.String("responsible_person_id", responsiblePersonID),
-		zap.String("description", description),
+		zap.String("group_name", group.Name),
+		zap.String("project_name", group.ProjectName),
+		zap.String("location", group.Location),
+		zap.String("material_id", group.MaterialID),
+		zap.String("object_type", group.ObjectType),
+		zap.String("customer", group.Customer),
+		zap.String("contract_number", group.ContractNumber),
+		zap.String("status", group.Status),
+		zap.String("responsible_person_name", group.ResponsiblePersonName),
+		zap.String("description", group.Description),
 	)
 	log.Debug("creating new experiment group")
 
 	g := models.ExperimentGroup{
-		ID:                  uuid.New().String(),
-		Name:                name,
-		ProjectName:         projectName,
-		Location:            location,
-		MaterialID:          materialID,
-		ObjectType:          objectType,
-		Customer:            customer,
-		ContractNumber:      contractNumber,
-		Status:              status,
-		ResponsiblePersonName: responsiblePersonID,
-		Description:         description,
+		ID:                    uuid.New().String(),
+		Name:                  group.Name,
+		ProjectName:           group.ProjectName,
+		Location:              group.Location,
+		MaterialID:            group.MaterialID,
+		ObjectType:            group.ObjectType,
+		Customer:              group.Customer,
+		ContractNumber:        group.ContractNumber,
+		Status:                group.Status,
+		ResponsiblePersonName: group.ResponsiblePersonName,
+		Description:           group.Description,
 	}
 
 	if err := s.repo.Create(ctx, g); err != nil {
@@ -58,7 +61,8 @@ func (s *ExperimentGroupService) Create(ctx context.Context, name, projectName, 
 }
 
 func (s *ExperimentGroupService) GetList(ctx context.Context, filter models.GroupListFilter) (models.GroupListResponse, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetList"),
 		zap.Int64("limit", filter.Limit),
 		zap.Int64("offset", filter.Offset),
@@ -73,7 +77,8 @@ func (s *ExperimentGroupService) GetList(ctx context.Context, filter models.Grou
 
 	meta := models.MakePaginatedMetadata(filter.Limit, filter.Offset, total)
 
-	log.Debug("successfully retrieved groups list",
+	log.Debug(
+		"successfully retrieved groups list",
 		zap.Int("returned_count", len(groups)),
 		zap.Int64("total_count", total),
 	)
@@ -85,7 +90,8 @@ func (s *ExperimentGroupService) GetList(ctx context.Context, filter models.Grou
 }
 
 func (s *ExperimentGroupService) GetByID(ctx context.Context, id string) (models.ExperimentGroup, error) {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "GetByID"),
 		zap.String("group_id", id),
 	)
@@ -107,7 +113,8 @@ func (s *ExperimentGroupService) GetByID(ctx context.Context, id string) (models
 }
 
 func (s *ExperimentGroupService) UpdateGroupByID(ctx context.Context, id string, g models.UpdateExperimentGroup) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "UpdateGroupByID"),
 		zap.String("group_id", id),
 	)
@@ -124,7 +131,8 @@ func (s *ExperimentGroupService) UpdateGroupByID(ctx context.Context, id string,
 }
 
 func (s *ExperimentGroupService) DeleteGroupByID(ctx context.Context, id string) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "DeleteGroupByID"),
 		zap.String("group_id", id),
 	)
@@ -142,7 +150,8 @@ func (s *ExperimentGroupService) DeleteGroupByID(ctx context.Context, id string)
 
 // AddSampleToGroup добавляет пробу в группу
 func (s *ExperimentGroupService) AddSampleToGroup(ctx context.Context, sampleID, groupID string) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "AddSampleToGroup"),
 		zap.String("sample_id", sampleID),
 		zap.String("group_id", groupID),
@@ -165,7 +174,8 @@ func (s *ExperimentGroupService) AddSampleToGroup(ctx context.Context, sampleID,
 
 // RemoveSampleFromGroup удаляет пробу из группы
 func (s *ExperimentGroupService) RemoveSampleFromGroup(ctx context.Context, sampleID string) error {
-	log := loggerWith(ctx, s.log,
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
 		zap.String("service_name", "RemoveSampleFromGroup"),
 		zap.String("sample_id", sampleID),
 	)

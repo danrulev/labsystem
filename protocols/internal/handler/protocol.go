@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"desktop_lab/internal/models"
+	"desktop_lab/pkg/valid"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -27,14 +28,19 @@ func (h *Handler) initProtocolRoutes(api *gin.RouterGroup) {
 }
 
 func (h *Handler) createProtocol(c *gin.Context) {
-	var req models.CreateProtocolRequest
-	if err := c.BindJSON(&req); err != nil {
+	var input models.CreateProtocolRequest
+	if err := c.BindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createProtocol", "invalid data", err)
 		return
 	}
 
-	h.log.Debug("create protocol", zap.Any("req", req))
-	protocol, err := h.protocol.CreateProtocolWithSample(c.Request.Context(), req)
+	if err := valid.ValidateStruct(input); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		return
+	}
+
+	h.log.Debug("create protocol", zap.Any("req", input))
+	protocol, err := h.protocol.CreateProtocolWithSample(c.Request.Context(), input)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createProtocol", "service error", err)
 		return
@@ -49,13 +55,18 @@ func (h *Handler) createProtocolForSample(c *gin.Context) {
 		return
 	}
 
-	var req models.CreateProtocolForSampleRequest
-	if err := c.BindJSON(&req); err != nil {
+	var input models.CreateProtocolForSampleRequest
+	if err := c.BindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolForSample", "invalid data", err)
 		return
 	}
 
-	protocol, err := h.protocol.CreateProtocolForSample(c.Request.Context(), sampleID, req)
+	if err := valid.ValidateStruct(input); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		return
+	}
+
+	protocol, err := h.protocol.CreateProtocolForSample(c.Request.Context(), sampleID, input)
 	if err != nil {
 		if strings.Contains(err.Error(), "sample not found") {
 			h.newErrorResponse(c, http.StatusNotFound, "createProtocolForSample", "sample not found", err)
@@ -139,15 +150,20 @@ func (h *Handler) updateProtocolStatus(c *gin.Context) {
 		return
 	}
 
-	var req struct {
+	var input struct {
 		Status string `json:"status" binding:"required,oneof=draft completed archived"`
 	}
-	if err := c.BindJSON(&req); err != nil {
+	if err := c.BindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "updateProtocolStatus", "invalid data", err)
 		return
 	}
 
-	if err := h.protocol.UpdateProtocolStatus(c.Request.Context(), id, req.Status); err != nil {
+	if err := valid.ValidateStruct(input); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		return
+	}
+
+	if err := h.protocol.UpdateProtocolStatus(c.Request.Context(), id, input.Status); err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "updateProtocolStatus", "service error", err)
 		return
 	}
@@ -160,13 +176,18 @@ func (h *Handler) updateProtocol(c *gin.Context) {
 		h.newErrorResponse(c, http.StatusBadRequest, "getGroupSummary", "id param is empty", nil)
 		return
 	}
-	var upd models.UpdateProtocolRequest
-	if err := c.BindJSON(&upd); err != nil {
+	var input models.UpdateProtocolRequest
+	if err := c.BindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "updateProtocol", "invalid data", err)
 		return
 	}
 
-	if err := h.protocol.UpdateProtocol(c.Request.Context(), id, upd); err != nil {
+	if err := valid.ValidateStruct(input); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		return
+	}
+
+	if err := h.protocol.UpdateProtocol(c.Request.Context(), id, input); err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "updateProtocol", "service error", err)
 		return
 	}

@@ -19,16 +19,29 @@ type ExperimentGroup struct {
 	UpdatedAt             time.Time `json:"updated_at,omitempty" db:"updated_at"`
 }
 
+type CreateGroupDTO struct {
+	Name                  string `json:"name" validate:"required,min=1,max=255" label:"Название"`
+	ProjectName           string `json:"project_name" validate:"required,min=1,max=255" label:"Проект"`
+	MaterialID            string `json:"material_id" validate:"required,uuid" label:"Материал"`
+	ObjectType            string `json:"object_type,omitempty" validate:"max=100" label:"Тип объекта"`
+	Customer              string `json:"customer,omitempty" validate:"max=255" label:"Заказчик"`
+	ContractNumber        string `json:"contract_number,omitempty" validate:"max=100" label:"Номер контракта"`
+	Status                string `json:"status,omitempty" validate:"omitempty,oneof=draft in_progress completed archived" label:"Статус"`
+	ResponsiblePersonName string `json:"responsible_person_name,omitempty" validate:"max=255" label:"Ответственный"`
+	Location              string `json:"location,omitempty" validate:"max=255" label:"Место"`
+	Description           string `json:"description,omitempty" validate:"max=2000" label:"Описание"`
+}
+
 type UpdateExperimentGroup struct {
-	Name                  *string `json:"name" db:"name"`
-	ProjectName           *string `json:"project_name" db:"project_name"`
-	ObjectType            *string `json:"object_type,omitempty" db:"object_type"`
-	Customer              *string `json:"customer,omitempty" db:"customer"`
-	ContractNumber        *string `json:"contract_number,omitempty" db:"contract_number"`
-	Status                *string `json:"status" db:"status"`
-	ResponsiblePersonName *string `json:"responsible_person_name,omitempty" db:"responsible_person_name"`
-	Location              *string `json:"location,omitempty" db:"location"`
-	Description           *string `json:"description,omitempty" db:"description"`
+	Name                  *string `json:"name,omitempty" validate:"omitempty,min=1,max=255" label:"Название"`
+	ProjectName           *string `json:"project_name,omitempty" validate:"omitempty,min=1,max=255" label:"Проект"`
+	ObjectType            *string `json:"object_type,omitempty" validate:"omitempty,max=100" label:"Тип объекта"`
+	Customer              *string `json:"customer,omitempty" validate:"omitempty,max=255" label:"Заказчик"`
+	ContractNumber        *string `json:"contract_number,omitempty" validate:"omitempty,max=100" label:"Номер контракта"`
+	Status                *string `json:"status,omitempty" validate:"omitempty,oneof=draft in_progress completed archived" label:"Статус"`
+	ResponsiblePersonName *string `json:"responsible_person_name,omitempty" validate:"omitempty,max=255" label:"Ответственный"`
+	Location              *string `json:"location,omitempty" validate:"omitempty,max=255" label:"Место"`
+	Description           *string `json:"description,omitempty" validate:"omitempty,max=2000" label:"Описание"`
 }
 
 type FullProtocolGroupResponse struct {
