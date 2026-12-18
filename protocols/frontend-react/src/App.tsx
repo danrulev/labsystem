@@ -4,6 +4,8 @@ import ProtectedRoute from './components/ProtectedRoute/ProtectedRoute';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import GroupsPage from './pages/GroupsPage';
+import SamplesPage from './pages/SamplesPage';
+import ProtocolsPage from './pages/ProtocolsPage';
 
 export default function App() {
   return (
@@ -22,6 +24,8 @@ export default function App() {
       >
         <Route path="/" element={<Navigate to="/groups" replace />} />
         <Route path="/groups" element={<GroupsPage />} />
+        <Route path="/samples" element={<SamplesPage />} />
+        <Route path="/protocols" element={<ProtocolsPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/groups" replace />} />

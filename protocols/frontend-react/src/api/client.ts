@@ -37,69 +37,6 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return res.json() as Promise<T>;
 }
 
-// Импорты типов
-import type {
-  Material,
-  ExperimentGroup,
-  GroupListResponse,
-  CreateGroupDTO,
-  UpdateGroupDTO,
-  Protocol,
-  Sample,
-  User,
-} from './types';
-
-
-export const api = {
-  register: (name: string, email: string, password: string) =>
-  request<{ status: string }>('/auth/sign-up', {
-    method: 'POST',
-    body: JSON.stringify({ name, email, password }),
-  }),
-  
-  login: (email: string, password: string) =>
-    request<{ access_token: string }>('/auth/sign-in', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
-
-    logout: () =>
-    request<{ status: string }>('/auth/logout', { method: 'POST' }),
-  getMe: () => request<User>('/auth/me'),
-
-  // Материалы
-  getMaterials: () => request<Material[]>('/materials'),
-
-  // Группы
-  getGroups: (params: string = '') => {
-    const url = params ? `/group?${params}` : '/group';
-    return request<GroupListResponse>(url);
-  },
-  getGroupById: (id: string) => request<ExperimentGroup>(`/group/${id}`),
-  createGroup: (data: CreateGroupDTO) =>
-    request<{ id: string }>('/group', { method: 'POST', body: JSON.stringify(data) }),
-  updateGroup: (id: string, data: UpdateGroupDTO) =>
-    request<{ status: string }>(`/group/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  deleteGroup: (id: string) =>
-    request<{ status: string }>(`/group/${id}`, { method: 'DELETE' }),
-
-  // Протоколы
-  getProtocolsByGroup: (groupId: string) =>
-    request<Protocol[]>(`/protocol/groups/${groupId}`),
-  getProtocolFull: (id: string) =>
-    request<any>(`/protocol/full/${id}`),
-  downloadProtocolPDF: (id: string) =>
-    requestBlob(`/report/protocol/${id}/pdf`),
-
-  // Пробы
-  getSamplesByGroup: (groupId: string) =>
-    request<Sample[]>(`/sample/group/${groupId}`),
-
-  // PDF группы
-  downloadGroupPDF: (id: string) =>
-    requestBlob(`/report/group/${id}/pdf`),
-};
-
 async function requestBlob(endpoint: string): Promise<Blob> {
   const token = getToken();
   const headers: Record<string, string> = {};
@@ -118,3 +55,138 @@ async function requestBlob(endpoint: string): Promise<Blob> {
   }
   return res.blob();
 }
+
+import type {
+  Material,
+  ExperimentGroup,
+  GroupListResponse,
+  CreateGroupDTO,
+  UpdateGroupDTO,
+  Protocol,
+  ProtocolFull,
+  ProtocolListResponse,
+  Sample,
+  SampleFull,
+  SampleListResponse,
+  CreateSampleDTO,
+  UpdateSampleDTO,
+  CreateProtocolForSampleDTO,
+  User,
+} from './types';
+
+export interface Standard {
+  id: string;
+  name: string;
+  material_id?: string;
+  description?: string;
+}
+
+export interface Method {
+  id: string;
+  standard_id?: string;
+  code?: string;
+  name: string;
+  unit?: string;
+  formula_expr?: string;
+  description?: string;
+}
+
+export interface MethodInput {
+  param_key: string;
+  label: string;
+  unit?: string;
+  is_required: boolean;
+}
+
+export interface MethodDetails {
+  method: Method;
+  inputs: MethodInput[];
+  limits?: any[];
+}
+
+export const api = {
+  // Аутентификация
+  login: (email: string, password: string) =>
+    request<{ access_token: string }>('/auth/sign-in', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  register: (name: string, email: string, password: string) =>
+    request<{ status: string }>('/auth/sign-up', {
+      method: 'POST',
+      body: JSON.stringify({ name, email, password }),
+    }),
+  logout: () => request<{ status: string }>('/auth/logout', { method: 'POST' }),
+  getMe: () => request<User>('/auth/me'),
+
+  // Материалы
+  getMaterials: () => request<Material[]>('/materials'),
+
+  // Стандарты и методы
+  getStandardsByMaterial: (materialId: string) =>
+    request<Standard[]>(`/standard/material/${materialId}`),
+  getMethodsByStandard: (standardId: string) =>
+    request<Method[]>(`/standard/${standardId}/methods`),
+  getMethodDetails: (id: string) =>
+    request<MethodDetails>(`/standard/method/${id}/details`),
+  getStandardDimensions: (id: string) =>
+    request<Array<{ key_name: string; label: string; possible_values?: string[]; description?: string }>>(
+      `/standard/${id}/dimensions`
+    ),
+
+  // Группы
+  getGroups: (params: string = '') => {
+    const url = params ? `/group?${params}` : '/group';
+    return request<GroupListResponse>(url);
+  },
+  getGroupById: (id: string) => request<ExperimentGroup>(`/group/${id}`),
+  createGroup: (data: CreateGroupDTO) =>
+    request<{ id: string }>('/group', { method: 'POST', body: JSON.stringify(data) }),
+  updateGroup: (id: string, data: UpdateGroupDTO) =>
+    request<{ status: string }>(`/group/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteGroup: (id: string) =>
+    request<{ status: string }>(`/group/${id}`, { method: 'DELETE' }),
+
+ // Протоколы
+  getProtocols: (params: string = '') => {
+    const url = params ? `/protocol?${params}` : '/protocol';
+    return request<ProtocolListResponse>(url);
+  },
+  getProtocolFull: (id: string) => request<ProtocolFull>(`/protocol/full/${id}`),
+  getProtocolsByGroup: (groupId: string) =>
+    request<Protocol[]>(`/protocol/groups/${groupId}`),
+  createProtocolForSample: (sampleId: string, data: CreateProtocolForSampleDTO) =>
+    request<{ id: string; protocol_number: string }>(`/protocol/sample/${sampleId}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateProtocolStatus: (id: string, status: string) =>
+    request<{ status: string }>(`/protocol/${id}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    }),
+  updateProtocol: (id: string, data: any) =>
+    request<{ status: string }>(`/protocol/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteProtocol: (id: string) =>
+    request<any>(`/protocol/${id}`, { method: 'DELETE' }),
+  downloadProtocolPDF: (id: string) => requestBlob(`/report/protocol/${id}/pdf`),
+
+  // Образцы
+  getSamples: (params: string = '') => {
+    const url = params ? `/sample?${params}` : '/sample';
+    return request<SampleListResponse>(url);
+  },
+  getSampleById: (id: string) => request<Sample>(`/sample/${id}`),
+  getSampleFull: (id: string) => request<SampleFull>(`/sample/${id}/full`),
+  createSample: (data: CreateSampleDTO) =>
+    request<Sample>('/sample', { method: 'POST', body: JSON.stringify(data) }),
+  updateSample: (id: string, data: UpdateSampleDTO) =>
+    request<Sample>(`/sample/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteSample: (id: string) =>
+    request<{ message: string }>(`/sample/${id}`, { method: 'DELETE' }),
+  getSamplesByGroup: (groupId: string) =>
+    request<Sample[]>(`/sample/group/${groupId}`),
+
+  // PDF группы
+  downloadGroupPDF: (id: string) => requestBlob(`/report/group/${id}/pdf`),
+};
