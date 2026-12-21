@@ -52,6 +52,22 @@ func (s *MaterialService) Create(ctx context.Context, req models.CreateMaterialR
 	return m, nil
 }
 
+func (s *MaterialService) List(ctx context.Context, filter models.MaterialListFilter) (models.MaterialListResponse, error) {
+	log := contextkeys.LoggerWith(ctx, s.log, zap.String("service_name", "List"))
+	log.Debug("listing materials with filter",
+		zap.Int64("limit", filter.Limit), zap.Int64("offset", filter.Offset))
+
+	items, total, err := s.repo.List(ctx, filter)
+	if err != nil {
+		log.Error("failed to list materials", zap.Error(err))
+		return models.MaterialListResponse{}, err
+	}
+	return models.MaterialListResponse{
+		Items: items,
+		Meta:  models.MakePaginatedMetadata(filter.Limit, filter.Offset, total),
+	}, nil
+}
+
 func (s *MaterialService) GetAll(ctx context.Context) ([]models.Material, error) {
 	log := contextkeys.LoggerWith(ctx, s.log, zap.String("service_name", "GetAll"))
 	log.Debug("fetching all materials")

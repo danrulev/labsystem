@@ -27,6 +27,7 @@ type DimensionRepo interface {
 // MaterialRepo работает с базовыми материалами
 type MaterialRepo interface {
 	Create(ctx context.Context, req models.CreateMaterialRequest) (models.Material, error)
+	List(ctx context.Context, filter models.MaterialListFilter) ([]models.Material, int64, error)
 	GetAll(ctx context.Context) ([]models.Material, error)
 	GetByID(ctx context.Context, id string) (models.Material, error)
 	GetByName(ctx context.Context, name string) (models.Material, error)

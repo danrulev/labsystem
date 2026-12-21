@@ -150,104 +150,85 @@ func (r *UserRepo) List(ctx context.Context, filter models.UserListFilter) ([]mo
 	log := logQuery(ctx, r.log, "SELECT", "users", zap.Int64("limit", filter.Limit), zap.Int64("offset", filter.Offset))
 	log.Debug("fetching paginated users list")
 
-	var (
-		filterFields []string
-		filterArgs   []interface{}
-	)
+	if filter.Limit <= 0 || filter.Limit > 1000 {
+		filter.Limit = 20
+	}
+	if filter.Offset < 0 {
+		filter.Offset = 0
+	}
 
-	if filter.Name != nil {
+	var filterFields []string
+	var filterArgs []interface{}
+
+	if filter.Name != nil && *filter.Name != "" {
 		filterFields = append(filterFields, "name LIKE ?")
 		filterArgs = append(filterArgs, "%"+*filter.Name+"%")
 	}
-
-	if filter.Email != nil {
+	if filter.Email != nil && *filter.Email != "" {
 		filterFields = append(filterFields, "email LIKE ?")
 		filterArgs = append(filterArgs, "%"+*filter.Email+"%")
 	}
-
-	if filter.Role != nil {
+	if filter.Role != nil && *filter.Role != "" {
 		filterFields = append(filterFields, "role = ?")
 		filterArgs = append(filterArgs, *filter.Role)
 	}
 
-	whereClause := "WHERE deleted_at IS NULL"
-	if len(filterFields) > 0 {
-		whereClause += " AND " + strings.Join(filterFields, " AND ")
-	}
+	// Всегда deleted_at IS NULL + фильтры
+	allFields := append([]string{"deleted_at IS NULL"}, filterFields...)
+	whereClause := " WHERE " + strings.Join(allFields, " AND ")
 
 	var total int64
-	// ДОБАВЛЕНО: WHERE deleted_at IS NULL для корректного подсчета
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`+whereClause, filterArgs...).Scan(&total)
-	if err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`+whereClause, filterArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-
 	if total == 0 {
-		return []models.User{}, 0, nil // Лучше возвращать пустой срез, а не nil
+		return []models.User{}, 0, nil
 	}
 
-	// ДОБАВЛЕНО: WHERE deleted_at IS NULL
+	// ВАЖНО: передаём filterArgs + limit + offset
+	selArgs := append([]interface{}{}, filterArgs...)
+	selArgs = append(selArgs, filter.Limit, filter.Offset)
+
 	rows, err := r.db.QueryContext(
 		ctx,
 		`SELECT id, email, name, role, created_at, updated_at, deleted_at 
-	 FROM users`+
-			whereClause+
-			`
-	 ORDER BY created_at DESC 
-	 LIMIT ? OFFSET ?`,
-		filter.Limit, filter.Offset,
+		 FROM users`+whereClause+`
+		 ORDER BY created_at DESC 
+		 LIMIT ? OFFSET ?`,
+		selArgs...,
 	)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 
-	var users []models.User
+	users := make([]models.User, 0, filter.Limit)
 	for rows.Next() {
 		var u models.User
-
-		// РЕКОМЕНДАЦИЯ: Если models.User имеет поля CreatedAt, UpdatedAt, DeletedAt типа *time.Time,
-		// можно использовать rows.StructScan(&u) и избавиться от ручного парсинга строк.
-		// Ниже оставлен ваш вариант с исправленной обработкой ошибок.
-
-		var createdAt, updatedAt, deletedAt sql.NullString // Безопаснее использовать sql.NullString
-
-		err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &createdAt, &updatedAt, &deletedAt)
-		if err != nil {
+		var createdAt, updatedAt, deletedAt sql.NullString
+		if err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &createdAt, &updatedAt, &deletedAt); err != nil {
 			return nil, 0, err
 		}
-
 		if createdAt.Valid {
 			if t, err := parseTime(createdAt.String); err == nil {
 				u.CreatedAt = t
-			} else {
-				r.log.Warn("failed to parse created_at", zap.String("val", createdAt.String), zap.Error(err))
 			}
 		}
-
 		if updatedAt.Valid {
 			if t, err := parseTime(updatedAt.String); err == nil {
 				u.UpdatedAt = t
-			} else {
-				r.log.Warn("failed to parse updated_at", zap.String("val", updatedAt.String), zap.Error(err))
 			}
 		}
-
 		if deletedAt.Valid {
 			if t, err := parseTime(deletedAt.String); err == nil {
-				u.DeletedAt = &t // или u.DeletedAt = t, зависит от вашей модели
-			} else {
-				r.log.Warn("failed to parse deleted_at", zap.String("val", deletedAt.String), zap.Error(err))
+				u.DeletedAt = &t
 			}
 		}
-
 		users = append(users, u)
 	}
-
-	if err = rows.Err(); err != nil {
+	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
-
 	log.Debug("users fetched", zap.Int64("count", total))
 	return users, total, nil
 }

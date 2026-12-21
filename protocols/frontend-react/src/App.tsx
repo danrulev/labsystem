@@ -8,6 +8,7 @@ import SamplesPage from './pages/SamplesPage';
 import ProtocolsPage from './pages/ProtocolsPage';
 import ProtocolCreatePage from './pages/ProtocolCreatePage';
 import UsersPage from './pages/UsersPage';
+import MaterialsPage from './pages/MaterialsPage';
 import SettingsPage from './pages/SettingsPage';
 
 export default function App() {
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="/protocol-create" element={<ProtocolCreatePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/users" element={<UsersPage />} />
+        <Route path="/materials" element={<MaterialsPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/groups" replace />} />

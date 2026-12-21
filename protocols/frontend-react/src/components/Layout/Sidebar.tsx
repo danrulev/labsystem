@@ -4,7 +4,6 @@ import { useToast } from '../Toast/ToastContext';
 import styles from './Layout.module.css';
 
 const NAV = [
-  { to: '/protocol-create', icon: '📝', label: 'Новый протокол' },
   { to: '/protocols', icon: '📋', label: 'Протоколы' },
   { to: '/groups', icon: '🗂️', label: 'Группы' },
   { to: '/samples', icon: '🧫', label: 'Образцы' },
@@ -12,6 +11,7 @@ const NAV = [
 ];
 
 const ADMIN_NAV = [
+  { to: '/materials', icon: '🧪', label: 'Материалы' },
   { to: '/users', icon: '👥', label: 'Пользователи' },
 ];
 

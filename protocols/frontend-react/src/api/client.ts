@@ -58,6 +58,8 @@ async function requestBlob(endpoint: string): Promise<Blob> {
 
 import type {
   Material,
+  CreateMaterialDTO,
+  UpdateMaterialDTO,
   ExperimentGroup,
   GroupListResponse,
   CreateGroupDTO,
@@ -124,7 +126,21 @@ export const api = {
   getMe: () => request<User>('/auth/me'),
 
   // Материалы
-  getMaterials: () => request<Material[]>('/materials'),
+  getMaterials: () =>
+    request<{ items: Material[]; meta: PaginatedMeta }>('/materials?limit=1000&offset=0')
+      .then(res => res.items || []),
+
+  getMaterialsList: (params: string = '') => {
+    const url = params ? `/materials?${params}` : '/materials';
+    return request<{ items: Material[]; meta: PaginatedMeta }>(url);
+  },
+  getMaterialById: (id: string) => request<Material>(`/materials/${id}`),
+  createMaterial: (data: CreateMaterialDTO) =>
+    request<Material>('/materials', { method: 'POST', body: JSON.stringify(data) }),
+  updateMaterial: (id: string, data: UpdateMaterialDTO) =>
+    request<Material>(`/materials/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteMaterial: (id: string) =>
+    request<{ status: string }>(`/materials/${id}`, { method: 'DELETE' }),
 
   // Стандарты и методы
   getStandardsByMaterial: (materialId: string) =>

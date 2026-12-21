@@ -3,6 +3,8 @@ package handler
 import (
 	"net/http"
 
+	"desktop_lab/internal/models"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -19,13 +21,18 @@ func (h *Handler) initMaterialRoutes(api *gin.RouterGroup) {
 }
 
 func (h *Handler) getMaterialList(c *gin.Context) {
-	materials, err := h.material.GetAll(c.Request.Context())
+	var filter models.MaterialListFilter
+	if err := c.BindQuery(&filter); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "getMaterialList", "invalid query", err)
+		return
+	}
+
+	resp, err := h.material.List(c.Request.Context(), filter)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "getMaterialList", "service error", err)
 		return
 	}
-
-	c.JSON(http.StatusOK, materials)
+	c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) getMaterialByID(c *gin.Context) {
