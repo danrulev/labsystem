@@ -93,7 +93,7 @@ type UserRepo interface {
 	Update(ctx context.Context, id string, user models.UpdateUserRequest) (models.User, error)
 	UpdateRole(ctx context.Context, id, role string) error
 	Delete(ctx context.Context, id string) error
-	List(ctx context.Context, limit, offset int64) ([]models.User, int64, error)
+	List(ctx context.Context, filter models.UserListFilter) ([]models.User, int64, error)
 	ListActive(ctx context.Context) ([]models.User, error)
 }
 

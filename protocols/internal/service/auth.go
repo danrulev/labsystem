@@ -43,6 +43,7 @@ func (s *AuthService) SignUp(ctx context.Context, req models.CreateUserRequest) 
 		zap.String("service_name", "SignUp"),
 		zap.String("name", req.Name),
 		zap.String("email", req.Email),
+		zap.String("role", req.Role),
 	)
 	log.Debug("creating new user")
 
@@ -57,6 +58,7 @@ func (s *AuthService) SignUp(ctx context.Context, req models.CreateUserRequest) 
 		Email:    req.Email,
 		Name:     req.Name,
 		Password: hash,
+		Role:     req.Role,
 	}
 
 	if err := s.user.Create(ctx, user); err != nil {
@@ -182,31 +184,37 @@ func (a *AuthService) generateRefreshToken(userID, role string) models.Token {
 	}
 }
 
-func (a *AuthService) ParseToken(ctx context.Context, accessToken string) (string, error) {
+func (a *AuthService) ParseToken(ctx context.Context, accessToken string) (string, string, error) {
 	log := contextkeys.LoggerWith(ctx, a.log, zap.String("service_name", "ParseToken"))
 
 	log.Debug("parsing token")
 	verified, err := jwt.Parse([]byte(accessToken), jwt.WithKey(jwa.HS256, []byte(a.cfg.JwtSecret)))
 	if err != nil {
 		log.Debug("failed to parse or verify access token", zap.Error(err))
-		return "", fmt.Errorf("invalid token")
+		return "", "", fmt.Errorf("invalid token")
 	}
 
 	subject, ok := verified.Get(jwt.SubjectKey)
 	if !ok {
 		log.Debug("token missing 'sub' claim")
-		return "", fmt.Errorf("invalid token")
+		return "", "", fmt.Errorf("invalid token")
 	}
 
 	userID, ok := subject.(string)
 	if !ok {
 		log.Debug("token 'sub' claim is not a string")
-		return "", fmt.Errorf("invalid token")
+		return "", "", fmt.Errorf("invalid token")
 	}
 
-	log.Debug("token verified", zap.String("user_id", userID))
+	role := ""
+	if roleVal, ok := verified.Get("role"); ok {
+		if r, ok := roleVal.(string); ok {
+			role = r
+		}
+	}
 
-	return userID, nil
+	log.Debug("token verified", zap.String("user_id", userID), zap.String("role", role))
+	return userID, role, nil
 }
 
 func (a *AuthService) RefreshToken(ctx context.Context, tokenID string) (models.TokenResponse, error) {
@@ -214,53 +222,36 @@ func (a *AuthService) RefreshToken(ctx context.Context, tokenID string) (models.
 	tokenDB, err := a.token.TokenByID(ctx, tokenID)
 	if err != nil {
 		if errors.Is(err, models.ErrNotFound) {
-			log.Warn(
-				"refresh token not found (possible reuse or logout)",
-				zap.String("token_id", tokenID),
-			)
+			log.Warn("refresh token not found (possible reuse or logout)", zap.String("token_id", tokenID))
 		} else {
-			log.Error(
-				"failed to get refresh token from repo",
-				zap.String("token_id", tokenID),
-				zap.Error(err),
-			)
+			log.Error("failed to get refresh token from repo", zap.String("token_id", tokenID), zap.Error(err))
 		}
 		return models.TokenResponse{}, err
 	}
 
 	if err := a.token.Delete(ctx, tokenID); err != nil {
-		log.Error(
-			"failed to delete old refresh token",
-			zap.String("token_id", tokenID),
-			zap.Error(err),
-		)
+		log.Error("failed to delete old refresh token", zap.String("token_id", tokenID), zap.Error(err))
 		return models.TokenResponse{}, err
 	}
 
 	if tokenDB.ExpiresAt.ToTime().Before(time.Now()) {
-		log.Warn(
-			"attempt to refresh expired token",
-			zap.String("token_id", tokenID),
-			zap.Time("expires_at", tokenDB.ExpiresAt.ToTime()),
-		)
+		log.Warn("attempt to refresh expired token", zap.String("token_id", tokenID), zap.Time("expires_at", tokenDB.ExpiresAt.ToTime()))
 		return models.TokenResponse{}, fmt.Errorf("token expired")
 	}
 
-	token, err := a.generateAndSaveTokens(ctx, tokenDB.UserID, tokenDB.Role)
+	user, err := a.user.GetByID(ctx, tokenDB.UserID)
 	if err != nil {
-		log.Error(
-			"failed to generate new tokens during refresh",
-			zap.String("user_id", tokenDB.UserID),
-			zap.Error(err),
-		)
+		log.Error("failed to get user for refresh", zap.String("user_id", tokenDB.UserID), zap.Error(err))
 		return models.TokenResponse{}, err
 	}
 
-	log.Info(
-		"token refreshed successfully",
-		zap.String("user_id", tokenDB.UserID),
-	)
+	token, err := a.generateAndSaveTokens(ctx, tokenDB.UserID, user.Role)
+	if err != nil {
+		log.Error("failed to generate new tokens during refresh", zap.String("user_id", tokenDB.UserID), zap.Error(err))
+		return models.TokenResponse{}, err
+	}
 
+	log.Info("token refreshed successfully", zap.String("user_id", tokenDB.UserID))
 	return token, nil
 }
 

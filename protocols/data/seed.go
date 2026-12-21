@@ -274,7 +274,7 @@ func createFirstAdmin(ctx context.Context, svc *service.Services, cfg config.App
 			Name:     "ADMIN",
 			Email:    cfg.InitialAdminEmail,
 			Password: cfg.InitialAdminPassword,
-			Role:     "admin",
+			Role:     models.AdminRole,
 		})
 	if err != nil {
 		return err

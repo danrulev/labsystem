@@ -82,7 +82,7 @@ func (h *Handler) createProtocolForSample(c *gin.Context) {
 func (h *Handler) getProtocolList(c *gin.Context) {
 	var p models.ProtocolListFilter
 	if err := c.BindQuery(&p); err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolList", "invalid data", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "getProtocolList", "invalid data", err)
 		return
 	}
 

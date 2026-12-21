@@ -63,7 +63,7 @@ func (h *Handler) createGroup(c *gin.Context) {
 func (h *Handler) getGroupList(c *gin.Context) {
 	var filter models.GroupListFilter
 	if err := c.BindQuery(&filter); err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "getGroupList", "invalid data", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "getGroupList", "invalid data", err)
 		return
 	}
 

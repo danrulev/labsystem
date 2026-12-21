@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"desktop_lab/internal/models"
 	"desktop_lab/pkg/valid"
@@ -24,22 +23,19 @@ func (h *Handler) initUserRoutes(api *gin.RouterGroup) {
 }
 
 func (h *Handler) getUsersList(c *gin.Context) {
-	limit, _ := strconv.ParseInt(c.DefaultQuery("limit", "20"), 10, 64)
-	offset, _ := strconv.ParseInt(c.DefaultQuery("offset", "0"), 10, 64)
-	if limit <= 0 || limit > 100 {
-		limit = 20
+	var filter models.UserListFilter
+	if err := c.BindQuery(&filter); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "getUsersList", "invalid data", err)
+		return
 	}
 
-	users, total, err := h.user.List(c.Request.Context(), limit, offset)
+	resp, err := h.user.List(c.Request.Context(), filter)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "getUsersList", "service error", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"items": users,
-		"meta":  models.MakePaginatedMetadata(limit, offset, total),
-	})
+	c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) getUserByID(c *gin.Context) {

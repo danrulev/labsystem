@@ -29,13 +29,13 @@ func (h *Handler) signUp(c *gin.Context) {
 		return
 	}
 
-	if input.Role != "technician" && input.Role != "client" {
-		h.newErrorResponse(c, http.StatusForbidden, "signUp", "Регистрация с этой ролью недоступна", nil)
+	if err := valid.ValidateStruct(input); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "sign up", "invalid request body", err)
 		return
 	}
 
-	if err := valid.ValidateStruct(input); err != nil {
-		h.newErrorResponse(c, http.StatusBadRequest, "sign up", "invalid request body", err)
+	if input.Role != models.TechnicianRole && input.Role != models.EngineerRole {
+		h.newErrorResponse(c, http.StatusForbidden, "signUp", "Регистрация с этой ролью недоступна", nil)
 		return
 	}
 
@@ -123,6 +123,7 @@ func (h *Handler) getMe(c *gin.Context) {
 		"id":         user.ID,
 		"name":       user.Name,
 		"email":      user.Email,
+		"role":       user.Role,
 		"created_at": user.CreatedAt,
 		"updated_at": user.UpdatedAt,
 	})

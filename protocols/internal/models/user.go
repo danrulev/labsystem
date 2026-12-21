@@ -2,6 +2,12 @@ package models
 
 import "time"
 
+const (
+	AdminRole      = "admin"
+	EngineerRole   = "engineer"
+	TechnicianRole = "technician"
+)
+
 type User struct {
 	ID        string     `json:"id" db:"id"`
 	Name      string     `json:"name" db:"name"`
@@ -30,6 +36,11 @@ type UpdateUserRequest struct {
 	Email    *string `json:"email" db:"email" validate:"email"`
 	Password *string `json:"password" db:"password"`
 	Role     *string `json:"role,omitempty"`
+}
+
+type UserListResponse struct {
+	Items []User            `json:"items"`
+	Meta  PaginatedMetadata `json:"meta"`
 }
 
 type UserListFilter struct {

@@ -19,6 +19,7 @@ import (
 // Константы для контекста и cookie.
 const (
 	userIDKey    = "user_id"
+	roleKey      = "role" // ← NEW
 	refreshToken = "refresh_token"
 	accessToken  = "access_token"
 	authHeader   = "Authorization"
@@ -120,14 +121,46 @@ func (h *Handler) authMiddleware(c *gin.Context) {
 		return
 	}
 
-	userID, err := h.auth.ParseToken(c.Request.Context(), accessToken)
+	userID, role, err := h.auth.ParseToken(c.Request.Context(), accessToken)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusUnauthorized, "authMiddleware", "Недействительный токен", err)
 		return
 	}
 
 	c.Set(userIDKey, userID)
+	c.Set(roleKey, role) // ← NEW
 	c.Next()
+}
+
+func getRole(c *gin.Context) (string, error) {
+	role, exists := c.Get(roleKey)
+	if !exists {
+		return "", fmt.Errorf("role not found in context")
+	}
+	r, ok := role.(string)
+	if !ok {
+		return "", fmt.Errorf("invalid role format")
+	}
+	return r, nil
+}
+
+func (h *Handler) requireRole(roles ...string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		role, err := getRole(c)
+		if err != nil || role == "" {
+			h.newErrorResponse(c, http.StatusUnauthorized, "requireRole", "Требуется авторизация", err)
+			return
+		}
+
+		for _, r := range roles {
+			if role == r {
+				c.Next()
+				return
+			}
+		}
+
+		h.newErrorResponse(c, http.StatusForbidden, "requireRole", "Недостаточно прав", nil)
+	}
 }
 
 // getRequestID извлекает ID запроса из контекста.
@@ -177,30 +210,4 @@ func getRefreshToken(c *gin.Context) (string, error) {
 	}
 
 	return tokenID, nil
-}
-
-// requireRole проверяет, что у пользователя есть одна из указанных ролей.
-func (h *Handler) requireRole(roles ...string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		userID, err := getUserID(c)
-		if err != nil {
-			h.newErrorResponse(c, http.StatusUnauthorized, "requireRole", "Требуется авторизация", err)
-			return
-		}
-
-		user, err := h.user.GetByID(c.Request.Context(), userID)
-		if err != nil {
-			h.newErrorResponse(c, http.StatusInternalServerError, "requireRole", "service error", err)
-			return
-		}
-
-		for _, role := range roles {
-			if user.Role == role {
-				c.Next()
-				return
-			}
-		}
-
-		h.newErrorResponse(c, http.StatusForbidden, "requireRole", "Недостаточно прав", nil)
-	}
 }

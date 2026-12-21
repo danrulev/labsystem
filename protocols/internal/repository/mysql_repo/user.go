@@ -124,13 +124,38 @@ func (r *UserRepo) Credential(ctx context.Context, email string) (string, string
 	return id, password, role, nil
 }
 
-func (r *UserRepo) List(ctx context.Context, limit, offset int64) ([]models.User, int64, error) {
-	log := logQuery(ctx, r.log, "SELECT", "users", zap.Int64("limit", limit), zap.Int64("offset", offset))
+func (r *UserRepo) List(ctx context.Context, filter models.UserListFilter) ([]models.User, int64, error) {
+	log := logQuery(ctx, r.log, "SELECT", "users", zap.Int64("limit", filter.Limit), zap.Int64("offset", filter.Offset))
 	log.Debug("fetching paginated users list")
+
+	var (
+		filterFields []string
+		filterArgs   []interface{}
+	)
+
+	if filter.Name != nil {
+		filterFields = append(filterFields, "name LIKE ?")
+		filterArgs = append(filterArgs, "%"+*filter.Name+"%")
+	}
+
+	if filter.Email != nil {
+		filterFields = append(filterFields, "email LIKE ?")
+		filterArgs = append(filterArgs, "%"+*filter.Email+"%")
+	}
+
+	if filter.Role != nil {
+		filterFields = append(filterFields, "role = ?")
+		filterArgs = append(filterArgs, *filter.Role)
+	}
+
+	whereClause := "WHERE deleted_at IS NULL"
+	if len(filterFields) > 0 {
+		whereClause += " AND " + strings.Join(filterFields, " AND ")
+	}
 
 	var total int64
 	// ДОБАВЛЕНО: WHERE deleted_at IS NULL для корректного подсчета
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE deleted_at IS NULL`).Scan(&total)
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`+whereClause, filterArgs...).Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -143,11 +168,12 @@ func (r *UserRepo) List(ctx context.Context, limit, offset int64) ([]models.User
 	rows, err := r.db.QueryContext(
 		ctx,
 		`SELECT id, email, name, role, created_at, updated_at, deleted_at 
-	 FROM users 
-	 WHERE deleted_at IS NULL
+	 FROM users`+
+			whereClause+
+			`
 	 ORDER BY created_at DESC 
 	 LIMIT ? OFFSET ?`,
-		limit, offset,
+		filter.Limit, filter.Offset,
 	)
 	if err != nil {
 		return nil, 0, err
