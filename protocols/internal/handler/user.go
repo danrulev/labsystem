@@ -8,7 +8,6 @@ import (
 	"desktop_lab/pkg/valid"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func (h *Handler) initUserRoutes(api *gin.RouterGroup) {
@@ -73,13 +72,7 @@ func (h *Handler) createUser(c *gin.Context) {
 		return
 	}
 
-	hashed, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-	if err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "createUser", "hash error", err)
-		return
-	}
-
-	user, err := h.user.Create(c.Request.Context(), req, string(hashed))
+	user, err := h.user.Create(c.Request.Context(), req)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createUser", "service error", err)
 		return

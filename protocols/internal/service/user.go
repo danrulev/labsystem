@@ -10,9 +10,15 @@ import (
 	"go.uber.org/zap"
 )
 
+type hash interface {
+	GenerateHash(password string) (string, error)
+	ComparePassword(hash string, password string) error
+}
+
 type UserService struct {
 	repo UserRepo
-	log  *zap.Logger
+	hash
+	log *zap.Logger
 }
 
 func NewUserService(repo UserRepo, log *zap.Logger) *UserService {
@@ -27,10 +33,10 @@ func (s *UserService) GetByID(ctx context.Context, id string) (models.User, erro
 	return s.repo.GetByID(ctx, id)
 }
 
-func (s *UserService) Create(ctx context.Context, req models.CreateUserRequest, hashedPassword string) (models.User, error) {
-	// Проверка, что email не занят
-	if existing, _ := s.repo.GetByEmail(ctx, req.Email); existing != nil {
-		return models.User{}, fmt.Errorf("пользователь с таким email уже существует")
+func (s *UserService) Create(ctx context.Context, req models.CreateUserRequest) (models.User, error) {
+	hashedPassword, err := s.hash.GenerateHash(req.Password)
+	if err != nil {
+		return models.User{}, fmt.Errorf("failed password save: %w", err)
 	}
 
 	user := models.User{
@@ -51,6 +57,23 @@ func (s *UserService) Update(ctx context.Context, id string, req models.UpdateUs
 }
 
 func (s *UserService) Delete(ctx context.Context, id string) error {
+	user, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if user.Role == "admin" {
+		// Проверяем, сколько админов осталось
+		users, _, _ := s.repo.List(ctx, 1000, 0)
+		adminCount := 0
+		for _, u := range users {
+			if u.Role == "admin" {
+				adminCount++
+			}
+		}
+		if adminCount <= 1 {
+			return fmt.Errorf("нельзя удалить последнего администратора")
+		}
+	}
 	return s.repo.Delete(ctx, id)
 }
 

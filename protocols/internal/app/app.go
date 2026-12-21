@@ -86,6 +86,12 @@ func NewApp(wkhtmltopdfWindows []byte, fontFS embed.FS) error {
 	svc := a.initServices(repos, wkhtmltopdfWindows)
 	handl := a.initHandlers(svc)
 
+	if err := data.SeedData(svc, cfg, a.log); err != nil {
+		a.log.Error("Seed failed", zap.Error(err))
+	} else {
+		a.log.Info("Data seed completed")
+	}
+
 	a.ready = true
 	a.log.Info("Application initialized successfully")
 
@@ -124,12 +130,6 @@ func (a *App) initServices(repos *repository.Repository, wkhtmltopdfWindows []by
 		repos.Material, repos.Standard, repos.Protocol, repos.Sample, repos.Group, repos.Token, repos.User, repos.Dimension, repos.Audit, repos.ProtocolVersion, repos.ProtocolTemplate,
 		a.fontDir, "templates", wkhtmltopdfWindows, *a.cfg, a.log,
 	)
-
-	if err := data.SeedData(svc, a.log); err != nil {
-		a.log.Error("Seed failed", zap.Error(err))
-	} else {
-		a.log.Info("Data seed completed")
-	}
 
 	return svc
 }

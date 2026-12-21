@@ -2,8 +2,6 @@ package data
 
 import (
 	"context"
-	"desktop_lab/internal/models"
-	"desktop_lab/internal/service"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -11,11 +9,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"desktop_lab/internal/config"
+	"desktop_lab/internal/models"
+	"desktop_lab/internal/service"
+
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
-func SeedData(svc *service.Services, log *zap.Logger) error {
+func SeedData(svc *service.Services, cfg *config.Config, log *zap.Logger) error {
 	ctx := context.Background()
 
 	dataDir := filepath.Join("data", "standards")
@@ -35,7 +37,14 @@ func SeedData(svc *service.Services, log *zap.Logger) error {
 
 	count := 0
 
-	err := filepath.WalkDir(dataDir, func(path string, d fs.DirEntry, err error) error {
+	log.Info("create admin user")
+
+	err := createFirstAdmin(ctx, svc, cfg.App)
+	if err != nil {
+		return err
+	}
+
+	err = filepath.WalkDir(dataDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -256,6 +265,26 @@ func linkDimensionToMaterial(ctx context.Context, svc *service.Services, matID, 
 		return err
 	}
 	log.Debug("Dimension linked to material", zap.String("mat", matID), zap.String("dim", dimID))
+	return nil
+}
+
+func createFirstAdmin(ctx context.Context, svc *service.Services, cfg config.AppCfg) error {
+	user, err := svc.User.Create(ctx,
+		models.CreateUserRequest{
+			Name:     "ADMIN",
+			Email:    cfg.InitialAdminEmail,
+			Password: cfg.InitialAdminPassword,
+			Role:     "admin",
+		})
+	if err != nil {
+		return err
+	}
+	if user.Email != cfg.InitialAdminEmail {
+		return fmt.Errorf("wrong email")
+	}
+	if user.Role != "admin" {
+		return fmt.Errorf("error: user is not admin")
+	}
 	return nil
 }
 
