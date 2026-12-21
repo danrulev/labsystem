@@ -89,12 +89,6 @@ func (s *AuthService) SignIn(ctx context.Context, req models.SignInRequest) (mod
 		return models.TokenResponse{}, err
 	}
 
-	_, err = s.user.GetByID(ctx, userID)
-	if err != nil {
-		log.Error("error fetching user", zap.Error(err))
-		return models.TokenResponse{}, err
-	}
-
 	token, err := s.generateAndSaveTokens(ctx, userID, role)
 	if err != nil {
 		log.Error(
@@ -229,14 +223,15 @@ func (a *AuthService) RefreshToken(ctx context.Context, tokenID string) (models.
 		return models.TokenResponse{}, err
 	}
 
+	if tokenDB.ExpiresAt.ToTime().Before(time.Now()) {
+		log.Warn("attempt to refresh expired token", zap.String("token_id", tokenID), zap.Time("expires_at", tokenDB.ExpiresAt.ToTime()))
+		_ = a.token.Delete(ctx, tokenID)
+		return models.TokenResponse{}, fmt.Errorf("token expired")
+	}
+
 	if err := a.token.Delete(ctx, tokenID); err != nil {
 		log.Error("failed to delete old refresh token", zap.String("token_id", tokenID), zap.Error(err))
 		return models.TokenResponse{}, err
-	}
-
-	if tokenDB.ExpiresAt.ToTime().Before(time.Now()) {
-		log.Warn("attempt to refresh expired token", zap.String("token_id", tokenID), zap.Time("expires_at", tokenDB.ExpiresAt.ToTime()))
-		return models.TokenResponse{}, fmt.Errorf("token expired")
 	}
 
 	user, err := a.user.GetByID(ctx, tokenDB.UserID)
