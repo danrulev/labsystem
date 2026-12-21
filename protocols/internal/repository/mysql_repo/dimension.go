@@ -28,7 +28,7 @@ func (r *DimensionRepo) GetContextDimensionsByMaterialID(ctx context.Context, ma
 	log.Debug("fetching context dimensions for material")
 
 	query := `
-		SELECT cd.id, cd.key_name, cd.label, cd.data_type, cd.possible_values, cd.description
+		SELECT cd.id, cd.key_name, cd.label, cd.data_type, cd.possible_values
 		FROM context_dimensions cd
 		JOIN material_context_dims mcd ON cd.id = mcd.dimension_id
 		WHERE mcd.material_id = ?
@@ -44,9 +44,8 @@ func (r *DimensionRepo) GetContextDimensionsByMaterialID(ctx context.Context, ma
 	for rows.Next() {
 		var d models.ContextDimension
 		var possibleValuesRaw sql.NullString
-		var description sql.NullString
 
-		err := rows.Scan(&d.ID, &d.KeyName, &d.Label, &d.DataType, &possibleValuesRaw, &description)
+		err := rows.Scan(&d.ID, &d.KeyName, &d.Label, &d.DataType, &possibleValuesRaw)
 		if err != nil {
 			return nil, err
 		}
@@ -251,4 +250,59 @@ func (r *DimensionRepo) GetDimensionByKey(ctx context.Context, key string) (mode
 		dim.PossibleValues = []string{}
 	}
 	return dim, nil
+}
+
+func (r *DimensionRepo) GetStandardDimensions(ctx context.Context, standardID string) ([]models.ContextDimension, error) {
+	log := logQuery(ctx, r.log, "SELECT (JOIN)", "context_dimensions + standard_context_dims",
+		zap.String("standard_id", standardID))
+	log.Debug("fetching dimensions for standard")
+
+	query := `
+		SELECT cd.id, cd.key_name, cd.label, cd.data_type, cd.possible_values, cd.description
+		FROM context_dimensions cd
+		JOIN standard_context_dims scd ON cd.id = scd.dimension_id
+		WHERE scd.standard_id = ? 
+		ORDER BY cd.label
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, standardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var dimensions []models.ContextDimension
+
+	for rows.Next() {
+		var dim models.ContextDimension
+		var possibleValuesRaw, description sql.NullString
+
+		err := rows.Scan(
+			&dim.ID, &dim.KeyName, &dim.Label, &dim.DataType, &possibleValuesRaw, &description,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		if possibleValuesRaw.Valid && possibleValuesRaw.String != "" && possibleValuesRaw.String != "null" {
+			if err := json.Unmarshal([]byte(possibleValuesRaw.String), &dim.PossibleValues); err != nil {
+				r.log.Warn("failed to parse possible_values",
+					zap.String("dimension", dim.KeyName), zap.Error(err))
+				dim.PossibleValues = []string{}
+			}
+		} else {
+			dim.PossibleValues = []string{}
+		}
+
+		dimensions = append(dimensions, dim)
+	}
+
+	if err := rows.Err(); err != nil {
+		log.Error("rows iteration error", zap.Error(err))
+		return nil, err
+	}
+
+	log.Debug("dimensions retrieved successfully",
+		zap.Int("count", len(dimensions)))
+	return dimensions, rows.Err()
 }

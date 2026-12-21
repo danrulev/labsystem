@@ -42,13 +42,14 @@ func (s *MaterialService) Create(ctx context.Context, req models.CreateMaterialR
 		IsActive:    true,
 	}
 
-	if _, err := s.repo.Create(ctx, req); err != nil {
+	m, err := s.repo.Create(ctx, req)
+	if err != nil {
 		log.Error("failed to create material in repo", zap.Error(err))
 		return models.Material{}, err
 	}
 
 	log.Info("material successfully created", zap.String("material_id", mat.ID))
-	return mat, nil
+	return m, nil
 }
 
 func (s *MaterialService) GetAll(ctx context.Context) ([]models.Material, error) {
@@ -77,11 +78,6 @@ func (s *MaterialService) GetByID(ctx context.Context, id string) (models.Materi
 	if err != nil {
 		log.Error("failed to get material from repo", zap.Error(err))
 		return models.Material{}, err
-	}
-
-	if mat.ID == "" {
-		log.Warn("material not found in repo", zap.String("searched_id", id))
-		return models.Material{}, fmt.Errorf("material not found")
 	}
 
 	log.Debug("material successfully retrieved", zap.String("material_name", mat.Name))

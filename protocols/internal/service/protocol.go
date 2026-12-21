@@ -1080,11 +1080,25 @@ func (s *ProtocolService) generateProtocolNumber(ctx context.Context, protocolID
 	if err != nil {
 		return "", err
 	}
+	code := mat.Code
+	if len(code) > 8 {
+		code = code[:8]
+	} else {
+	}
+
+	if len(sampleID) > 8 {
+		sampleID = code[:8]
+	}
+
+	if len(protocolID) > 8 {
+		protocolID = code[:8]
+	}
+
 	isGroup := ""
 	if groupID != "" {
 		isGroup = "G"
 	}
-	return fmt.Sprintf("%s%s-%s-%s-%s", isGroup, mat.Code[:8], sampleID[:8], protocolID[:8], createdAt.Format("20060102")), nil
+	return fmt.Sprintf("%s%s-%s-%s-%s", isGroup, code, sampleID, protocolID, createdAt.Format("20060102")), nil
 }
 
 // UpdateProtocol - обновление черновика

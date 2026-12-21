@@ -21,6 +21,7 @@ type DimensionRepo interface {
 	UpdatePossibleValues(ctx context.Context, id string, values []string) error
 	DeletePossibleValues(ctx context.Context, id string) error
 	DeleteDimension(ctx context.Context, id string) error
+	GetStandardDimensions(ctx context.Context, standardID string) ([]models.ContextDimension, error)
 }
 
 // MaterialRepo работает с базовыми материалами
@@ -39,7 +40,6 @@ type StandardRepo interface {
 	GetTestMethod(ctx context.Context, methodID string) (models.TestMethod, error)
 	GetMethodsByStandardID(ctx context.Context, standardID string) ([]models.TestMethod, error)
 	GetMethodInputs(ctx context.Context, methodID string) ([]models.MethodInput, error)
-	GetStandardDimensions(ctx context.Context, standardID string) ([]models.ContextDimension, error)
 	GetMethodsFullByStandardID(ctx context.Context, standardID string) (map[string]models.TestMethodFull, error)
 	GetStandardFull(ctx context.Context, standardID string) (models.StandardContext, error)
 	GetMethodLimits(ctx context.Context, methodID string) ([]models.NormativeLimit, error)
@@ -172,7 +172,7 @@ func NewServices(
 ) *Services {
 	auth := NewAuthService(userRepo, tokenRepo, cfg.Auth, log)
 	material := NewMaterialService(matRepo, log)
-	standards := NewStandardService(stdRepo, log)
+	standards := NewStandardService(stdRepo, dimRepo, log)
 	sample := NewSampleService(sampRepo, log)
 	group := NewExperimentGroupService(groupRepo, log)
 	protocol := NewProtocolService(protRepo, sampRepo, stdRepo, groupRepo, matRepo, log)

@@ -115,7 +115,7 @@ func (h *Handler) getStandardDimensions(c *gin.Context) {
 		return
 	}
 
-	dims, err := h.standard.GetStandardDimensions(c.Request.Context(), id)
+	dims, err := h.dimension.GetStandardDimensions(c.Request.Context(), id)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "getStandardDimensions", "service error", err)
 		return

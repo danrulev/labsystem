@@ -3,10 +3,10 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
-	"encoding/json"
 	"fmt"
 	"strings"
+
+	"desktop_lab/internal/models"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -24,7 +24,8 @@ func NewStandardRepo(db *sqlx.DB, log *zap.Logger) *StandardRepo {
 
 // CreateFull - ОБНОВЛЕННАЯ ВЕРСИЯ для новой схемы БД
 func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandardRequest) (string, error) {
-	log := logQuery(ctx, r.log, "INSERT (TX)", "standards + test_methods + method_inputs + normative_limits + limit_conditions",
+	log := logQuery(
+		ctx, r.log, "INSERT (TX)", "standards + test_methods + method_inputs + normative_limits + limit_conditions",
 		zap.String("material_id", req.MaterialID),
 		zap.String("standard_name", req.Name),
 		zap.Int("dimensions_count", len(req.Dimensions)),
@@ -48,7 +49,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 
 	stdID := uuid.New().String()
 
-	_, err = tx.ExecContext(ctx,
+	_, err = tx.ExecContext(
+		ctx,
 		`INSERT INTO standards (id, material_id, name, description) VALUES (?, ?, ?, ?)`,
 		stdID, req.MaterialID, req.Name, req.Description,
 	)
@@ -58,7 +60,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 	}
 
 	if len(req.Dimensions) > 0 {
-		stmtLink, err := tx.PreparexContext(ctx,
+		stmtLink, err := tx.PreparexContext(
+			ctx,
 			`INSERT INTO standard_context_dims (id, standard_id, dimension_id) 
 			 VALUES (?, ?, ?)`,
 		)
@@ -92,7 +95,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 		_ = stmtLink.Close()
 	}
 
-	stmtMethod, err := tx.PreparexContext(ctx,
+	stmtMethod, err := tx.PreparexContext(
+		ctx,
 		`INSERT INTO test_methods (id, standard_id, code, name, formula_expr, unit, result_type, is_mandatory)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
@@ -101,7 +105,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 	}
 	defer stmtMethod.Close()
 
-	stmtInput, err := tx.PreparexContext(ctx,
+	stmtInput, err := tx.PreparexContext(
+		ctx,
 		`INSERT INTO method_inputs (id, method_id, param_key, label, unit, input_type, is_required)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 	)
@@ -110,7 +115,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 	}
 	defer stmtInput.Close()
 
-	stmtLimit, err := tx.PreparexContext(ctx,
+	stmtLimit, err := tx.PreparexContext(
+		ctx,
 		`INSERT INTO normative_limits (id, method_id, limit_type, min_value, max_value, discrete_values, priority)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 	)
@@ -119,7 +125,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 	}
 	defer stmtLimit.Close()
 
-	stmtCondition, err := tx.PreparexContext(ctx,
+	stmtCondition, err := tx.PreparexContext(
+		ctx,
 		`INSERT INTO limit_conditions (id, limit_id, dimension_key, condition_operator, expected_value)
 		 VALUES (?, ?, ?, ?, ?)`,
 	)
@@ -135,7 +142,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 			isMandatory = 1
 		}
 
-		_, err = stmtMethod.ExecContext(ctx,
+		_, err = stmtMethod.ExecContext(
+			ctx,
 			methodID, stdID, mReq.Code, mReq.Name, mReq.FormulaExpr, mReq.Unit, "scalar", isMandatory,
 		)
 		if err != nil {
@@ -148,7 +156,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 			if inp.IsRequired {
 				isReq = 1
 			}
-			_, err = stmtInput.ExecContext(ctx,
+			_, err = stmtInput.ExecContext(
+				ctx,
 				inpID, methodID, inp.ParamKey, inp.Label, inp.Unit, inp.InputType, isReq,
 			)
 			if err != nil {
@@ -160,7 +169,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 			limitID := uuid.New().String()
 			discreteJSON := "null"
 
-			_, err = stmtLimit.ExecContext(ctx,
+			_, err = stmtLimit.ExecContext(
+				ctx,
 				limitID, methodID, lim.LimitType, lim.MinValue, lim.MaxValue, discreteJSON, 0,
 			)
 			if err != nil {
@@ -169,7 +179,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 
 			for _, cond := range lim.Conditions {
 				condID := uuid.New().String()
-				_, err = stmtCondition.ExecContext(ctx,
+				_, err = stmtCondition.ExecContext(
+					ctx,
 					condID, limitID, cond.DimensionKey, cond.Operator, cond.ExpectedValue,
 				)
 				if err != nil {
@@ -189,7 +200,8 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 }
 
 func (r *StandardRepo) GetApplicableLimit(ctx context.Context, methodID string, contextParams map[string]string) (models.NormativeLimit, error) {
-	log := logQuery(ctx, r.log, "SELECT (JOIN)", "normative_limits + limit_conditions",
+	log := logQuery(
+		ctx, r.log, "SELECT (JOIN)", "normative_limits + limit_conditions",
 		zap.String("method_id", methodID),
 		zap.Int("context_params_count", len(contextParams)),
 	)
@@ -340,7 +352,8 @@ func (r *StandardRepo) GetTestMethod(ctx context.Context, methodID string) (mode
 		zap.String("method_id", methodID))
 	log.Debug("fetching test method by ID")
 	method := models.TestMethod{}
-	err := r.db.QueryRowxContext(ctx,
+	err := r.db.QueryRowxContext(
+		ctx,
 		`SELECT id, standard_id, code, name, formula_expr, unit, result_type, is_mandatory 
 		 FROM test_methods WHERE id = ?`,
 		methodID,
@@ -364,7 +377,8 @@ func (r *StandardRepo) GetByMaterialID(ctx context.Context, materialID string) (
 	log.Debug("fetching standards for material")
 
 	var standards []models.Standard
-	err := r.db.SelectContext(ctx, &standards,
+	err := r.db.SelectContext(
+		ctx, &standards,
 		`SELECT id, material_id, name, description, valid_from, valid_to 
 		 FROM standards WHERE material_id = ? ORDER BY name`,
 		materialID,
@@ -387,7 +401,8 @@ func (r *StandardRepo) GetMethodsByStandardID(ctx context.Context, standardID st
 	log.Debug("fetching methods for standard")
 
 	var methods []models.TestMethod
-	err := r.db.SelectContext(ctx, &methods,
+	err := r.db.SelectContext(
+		ctx, &methods,
 		`SELECT id, standard_id, code, name, description, formula_expr, unit, result_type, is_mandatory 
 		 FROM test_methods 
 		 WHERE standard_id = ? 
@@ -408,7 +423,8 @@ func (r *StandardRepo) GetMethodInputs(ctx context.Context, methodID string) ([]
 	log.Debug("fetching inputs for method")
 
 	var inputs []models.MethodInput
-	err := r.db.SelectContext(ctx, &inputs,
+	err := r.db.SelectContext(
+		ctx, &inputs,
 		`SELECT id, method_id, param_key, label, unit, input_type, is_required 
 		 FROM method_inputs 
 		 WHERE method_id = ? 
@@ -534,61 +550,6 @@ func (r *StandardRepo) GetLimitConditionsForMethod(ctx context.Context, methodID
 	log.Debug("limit conditions retrieved successfully",
 		zap.Int("limits_count", len(result)))
 	return result, nil
-}
-
-func (r *StandardRepo) GetStandardDimensions(ctx context.Context, standardID string) ([]models.ContextDimension, error) {
-	log := logQuery(ctx, r.log, "SELECT (JOIN)", "context_dimensions + standard_context_dims",
-		zap.String("standard_id", standardID))
-	log.Debug("fetching dimensions for standard")
-
-	query := `
-		SELECT cd.id, cd.key_name, cd.label, cd.data_type, cd.possible_values, cd.description
-		FROM context_dimensions cd
-		JOIN standard_context_dims scd ON cd.id = scd.dimension_id
-		WHERE scd.standard_id = ? 
-		ORDER BY cd.label
-	`
-
-	rows, err := r.db.QueryContext(ctx, query, standardID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var dimensions []models.ContextDimension
-
-	for rows.Next() {
-		var dim models.ContextDimension
-		var possibleValuesRaw, description sql.NullString
-
-		err := rows.Scan(
-			&dim.ID, &dim.KeyName, &dim.Label, &dim.DataType, &possibleValuesRaw, &description,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		if possibleValuesRaw.Valid && possibleValuesRaw.String != "" && possibleValuesRaw.String != "null" {
-			if err := json.Unmarshal([]byte(possibleValuesRaw.String), &dim.PossibleValues); err != nil {
-				r.log.Warn("failed to parse possible_values",
-					zap.String("dimension", dim.KeyName), zap.Error(err))
-				dim.PossibleValues = []string{}
-			}
-		} else {
-			dim.PossibleValues = []string{}
-		}
-
-		dimensions = append(dimensions, dim)
-	}
-
-	if err := rows.Err(); err != nil {
-		log.Error("rows iteration error", zap.Error(err))
-		return nil, err
-	}
-
-	log.Debug("dimensions retrieved successfully",
-		zap.Int("count", len(dimensions)))
-	return dimensions, rows.Err()
 }
 
 func (r *StandardRepo) GetMethodsFullByStandardID(ctx context.Context, standardID string) (map[string]models.TestMethodFull, error) {
@@ -733,7 +694,8 @@ func (r *StandardRepo) GetMethodsFullByStandardID(ctx context.Context, standardI
 					cond.ConditionOperator = row.CondOp.String
 				}
 				fullMethod.LimitConditions[currentLimit.ID] = append(
-					fullMethod.LimitConditions[currentLimit.ID], cond)
+					fullMethod.LimitConditions[currentLimit.ID], cond,
+				)
 			}
 		}
 
@@ -754,12 +716,6 @@ func (r *StandardRepo) GetStandardFull(ctx context.Context, standardID string) (
 		Dimensions: []models.ContextDimension{},
 		Methods:    make(map[string]models.TestMethodFull),
 	}
-
-	dims, err := r.GetStandardDimensions(ctx, standardID)
-	if err != nil {
-		return models.StandardContext{}, err
-	}
-	ctxData.Dimensions = dims
 
 	query := `
 		SELECT 
@@ -837,8 +793,6 @@ func (r *StandardRepo) GetStandardFull(ctx context.Context, standardID string) (
 		log.Error("rows iteration error for methods", zap.Error(err))
 		return models.StandardContext{}, err
 	}
-	log.Info("full standard context loaded successfully",
-		zap.Int("dimensions_count", len(dims)))
 
 	return ctxData, nil
 }

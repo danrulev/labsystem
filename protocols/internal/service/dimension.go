@@ -142,6 +142,27 @@ func (s *DimensionService) GetContextDimensionsByMaterialID(ctx context.Context,
 	return dimensions, nil
 }
 
+// GetStandardDimensions - загрузка измерений стандарта
+func (s *DimensionService) GetStandardDimensions(ctx context.Context, standardID string) ([]models.ContextDimension, error) {
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
+		zap.String("service_name", "GetStandardDimensions"),
+		zap.String("standard_id", standardID),
+	)
+	log.Debug("fetching standard dimensions")
+
+	dims, err := s.repo.GetStandardDimensions(ctx, standardID)
+	if err != nil {
+		log.Error("failed to fetch dimensions from repository", zap.Error(err))
+		return nil, err
+	}
+
+	log.Debug("dimensions loaded",
+		zap.Int("count", len(dims)),
+		zap.String("standard_id", standardID))
+	return dims, nil
+}
+
 func (s *DimensionService) AddContextDimensionToMaterial(ctx context.Context, materialID, dimensionID string, isRequired bool) error {
 	log := contextkeys.LoggerWith(
 		ctx, s.log,

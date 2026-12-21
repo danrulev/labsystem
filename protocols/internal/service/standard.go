@@ -20,19 +20,20 @@ type cacheEntry[T any] struct {
 }
 
 type StandardService struct {
-	repo StandardRepo
-	log  *zap.Logger
+	standardRepo  StandardRepo
+	dimensionRepo DimensionRepo
+	log           *zap.Logger
 
 	methodsCache *lru.Cache[string, cacheEntry[map[string]models.TestMethodFull]]
 	cacheMu      sync.RWMutex
 	cacheTTL     time.Duration
 }
 
-func NewStandardService(repo StandardRepo, log *zap.Logger) *StandardService {
+func NewStandardService(repo StandardRepo, dimensionRepo DimensionRepo, log *zap.Logger) *StandardService {
 	cache, _ := lru.New[string, cacheEntry[map[string]models.TestMethodFull]](100)
 
 	svc := &StandardService{
-		repo:         repo,
+		standardRepo: repo,
 		log:          log,
 		methodsCache: cache,
 		cacheTTL:     10 * time.Minute,
@@ -119,7 +120,7 @@ func (s *StandardService) CreateStandard(ctx context.Context, req models.CreateS
 	}
 
 	log.Debug("saving standard to repository")
-	id, err := s.repo.CreateFull(ctx, req)
+	id, err := s.standardRepo.CreateFull(ctx, req)
 	if err != nil {
 		log.Error("failed to create standard in repository", zap.Error(err))
 		return "", fmt.Errorf("ошибка создания стандарта: %w", err)
@@ -142,7 +143,7 @@ func (s *StandardService) GetByMaterialID(ctx context.Context, materialID string
 	)
 	log.Debug("fetching standards for material")
 
-	stds, err := s.repo.GetByMaterialID(ctx, materialID)
+	stds, err := s.standardRepo.GetByMaterialID(ctx, materialID)
 	if err != nil {
 		log.Error("failed to fetch standards from repository", zap.Error(err))
 		return nil, err
@@ -165,19 +166,19 @@ func (s *StandardService) GetMethodDetails(ctx context.Context, methodID string)
 
 	start := time.Now()
 
-	method, err := s.repo.GetTestMethod(ctx, methodID)
+	method, err := s.standardRepo.GetTestMethod(ctx, methodID)
 	if err != nil {
 		log.Error("failed to fetch method", zap.Error(err))
 		return models.TestMethodFull{}, err
 	}
 
-	inputs, err := s.repo.GetMethodInputs(ctx, methodID)
+	inputs, err := s.standardRepo.GetMethodInputs(ctx, methodID)
 	if err != nil {
 		log.Error("failed to fetch method inputs", zap.Error(err))
 		return models.TestMethodFull{}, err
 	}
 
-	limits, err := s.repo.GetMethodLimits(ctx, methodID)
+	limits, err := s.standardRepo.GetMethodLimits(ctx, methodID)
 	if err != nil {
 		log.Error("failed to fetch method limits", zap.Error(err))
 		return models.TestMethodFull{}, err
@@ -222,7 +223,7 @@ func (s *StandardService) GetMethodsByStandardID(ctx context.Context, standardID
 
 	log.Debug("cache miss, loading from database")
 
-	methods, err := s.repo.GetMethodsByStandardID(ctx, standardID)
+	methods, err := s.standardRepo.GetMethodsByStandardID(ctx, standardID)
 	if err != nil {
 		log.Error("failed to get methods from repository", zap.Error(err))
 		return nil, err
@@ -258,7 +259,7 @@ func (s *StandardService) GetMethodsFullByStandardIDWithCache(ctx context.Contex
 	dbStart := time.Now()
 
 	// 2. Загружаем из БД
-	fullMethods, err := s.repo.GetMethodsFullByStandardID(ctx, standardID)
+	fullMethods, err := s.standardRepo.GetMethodsFullByStandardID(ctx, standardID)
 	if err != nil {
 		log.Error("failed to load full methods from repository", zap.Error(err))
 		return nil, err
@@ -283,27 +284,6 @@ func (s *StandardService) GetMethodsFullByStandardIDWithCache(ctx context.Contex
 	return fullMethods, nil
 }
 
-// GetStandardDimensions - загрузка измерений стандарта
-func (s *StandardService) GetStandardDimensions(ctx context.Context, standardID string) ([]models.ContextDimension, error) {
-	log := contextkeys.LoggerWith(
-		ctx, s.log,
-		zap.String("service_name", "GetStandardDimensions"),
-		zap.String("standard_id", standardID),
-	)
-	log.Debug("fetching standard dimensions")
-
-	dims, err := s.repo.GetStandardDimensions(ctx, standardID)
-	if err != nil {
-		log.Error("failed to fetch dimensions from repository", zap.Error(err))
-		return nil, err
-	}
-
-	log.Debug("dimensions loaded",
-		zap.Int("count", len(dims)),
-		zap.String("standard_id", standardID))
-	return dims, nil
-}
-
 // GetStandardFull - загрузка полного контекста стандарта
 func (s *StandardService) GetStandardFull(ctx context.Context, standardID string) (models.StandardContext, error) {
 	log := contextkeys.LoggerWith(
@@ -315,12 +295,13 @@ func (s *StandardService) GetStandardFull(ctx context.Context, standardID string
 
 	start := time.Now()
 
-	ctxData, err := s.repo.GetStandardFull(ctx, standardID)
+	ctxData, err := s.standardRepo.GetStandardFull(ctx, standardID)
 	if err != nil {
 		log.Error("failed to fetch full standard context", zap.Error(err))
 		return models.StandardContext{}, err
 	}
 
+	ctxData.Dimensions, err = s.dimensionRepo.GetStandardDimensions(ctx, standardID)
 	log.Info("full standard context loaded",
 		zap.Duration("load_duration_ms", time.Since(start)),
 		zap.String("standard_id", standardID))
@@ -349,7 +330,7 @@ func (s *StandardService) LinkDimensionToStandard(ctx context.Context, standardI
 	)
 	log.Debug("linking dimension to standard")
 
-	err := s.repo.LinkDimensionToStandard(ctx, standardID, dimensionID)
+	err := s.standardRepo.LinkDimensionToStandard(ctx, standardID, dimensionID)
 	if err != nil {
 		log.Error("failed to link dimension in repository", zap.Error(err))
 		return err
