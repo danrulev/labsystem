@@ -20,6 +20,8 @@ interface StandardFormModalProps {
   onSaved: () => void;
 }
 
+const KEY_NAME_REGEX = /^[a-zA-Z0-9_-]+$/;
+
 export default function StandardFormModal({
   isOpen,
   materialId,
@@ -61,11 +63,9 @@ export default function StandardFormModal({
     try {
       const full = await api.getStandardFull(id);
 
-      // name/description — из prop `standard`
       setName(standard?.name || '');
       setDescription(standard?.description || '');
 
-      // dimensions
       const dims: ContextDimensionDTO[] = (full.dimensions || []).map(d => ({
         key_name: d.key_name,
         label: d.label,
@@ -74,7 +74,6 @@ export default function StandardFormModal({
       }));
       setDimensions(dims);
 
-      // methods
       const methodList: UpdateMethodDTO[] = Object.values(full.methods || {}).map(mf => ({
         id: mf.method.id,
         code: mf.method.code || '',
@@ -130,8 +129,20 @@ export default function StandardFormModal({
     if (!name.trim()) e.name = 'Укажите название';
 
     dimensions.forEach((d, i) => {
-      if (!d.key_name.trim()) e[`dim_${i}_key`] = `Параметр #${i + 1}: укажите ключ`;
-      if (!d.label.trim()) e[`dim_${i}_label`] = `Параметр #${i + 1}: укажите название`;
+      const key = d.key_name.trim();
+
+      if (!key) {
+        e[`dim_${i}_key`] = `Параметр #${i + 1}: укажите ключ`;
+      } else if (!KEY_NAME_REGEX.test(key)) {
+        e[`dim_${i}_key`] = `Параметр #${i + 1}: ключ — только латиница, цифры, _ и -`;
+      } else if (key.length > 50) {
+        e[`dim_${i}_key`] = `Параметр #${i + 1}: ключ — не более 50 символов`;
+      }
+
+      if (!d.label.trim()) {
+        e[`dim_${i}_label`] = `Параметр #${i + 1}: укажите название`;
+      }
+
       if (d.data_type === 'enum' && (!d.possible_values || d.possible_values.length === 0)) {
         e[`dim_${i}_values`] = `Параметр #${i + 1}: укажите возможные значения`;
       }
@@ -240,6 +251,9 @@ export default function StandardFormModal({
           </div>
           <p className={styles.hint}>
             Укажите параметры, которые будут использоваться для применения нормативов.
+            <br />
+            <strong>Ключ</strong> — технический идентификатор (латиница, цифры, <code>_</code>, <code>-</code>):
+            например, <code>climate_zone</code>. Используется в условиях нормативов и параметрах пробы.
           </p>
 
           {dimensions.length > 0 && (
@@ -263,7 +277,12 @@ export default function StandardFormModal({
                           value={dim.key_name}
                           onChange={e => updateDimension(idx, { key_name: e.target.value })}
                           placeholder="climate_zone"
+                          title="Латиница, цифры, _ и -. Например: climate_zone"
+                          className={errors[`dim_${idx}_key`] ? styles.inputError : ''}
                         />
+                        {errors[`dim_${idx}_key`] && (
+                          <div className={styles.error}>{errors[`dim_${idx}_key`]}</div>
+                        )}
                       </td>
                       <td>
                         <input
@@ -271,7 +290,11 @@ export default function StandardFormModal({
                           value={dim.label}
                           onChange={e => updateDimension(idx, { label: e.target.value })}
                           placeholder="Климатическая зона"
+                          className={errors[`dim_${idx}_label`] ? styles.inputError : ''}
                         />
+                        {errors[`dim_${idx}_label`] && (
+                          <div className={styles.error}>{errors[`dim_${idx}_label`]}</div>
+                        )}
                       </td>
                       <td>
                         <select
@@ -300,7 +323,11 @@ export default function StandardFormModal({
                               ? '10'
                               : 'Значение'
                           }
+                          className={errors[`dim_${idx}_values`] ? styles.inputError : ''}
                         />
+                        {errors[`dim_${idx}_values`] && (
+                          <div className={styles.error}>{errors[`dim_${idx}_values`]}</div>
+                        )}
                       </td>
                       <td>
                         <button
