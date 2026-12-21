@@ -272,3 +272,142 @@ export interface CreateUserDTO {
 }
 
 export type UpdateUserDTO = Partial<CreateUserDTO>;
+
+// === СТАНДАРТЫ ===
+
+export interface Standard {
+  id: string;
+  material_id: string;
+  name: string;
+  description?: string;
+  valid_from?: string;
+  valid_to?: string;
+}
+
+export interface CreateStandardDTO {
+  material_id: string;
+  name: string;
+  description?: string;
+  dimensions?: ContextDimensionDTO[];
+  methods?: CreateMethodDTO[];
+}
+
+export interface ContextDimensionDTO {
+  key_name: string;
+  label: string;
+  data_type: string;
+  possible_values?: string[];
+}
+
+export interface CreateMethodDTO {
+  code: string;
+  name: string;
+  is_mandatory: boolean;
+  formula_expr?: string;
+  unit: string;
+  inputs?: MethodInputDTO[];
+  limits?: CreateLimitDTO[];
+}
+
+export interface MethodInputDTO {
+  param_key: string;
+  label: string;
+  unit?: string;
+  input_type: string;
+  is_required: boolean;
+}
+
+export interface CreateLimitDTO {
+  limit_type: string;
+  min_value?: number | null;
+  max_value?: number | null;
+  discrete_values?: string[];
+  conditions?: ConditionDTO[];
+}
+
+export interface ConditionDTO {
+  dimension_key: string;
+  operator: string;
+  expected_value: string;
+}
+
+export interface Method {
+  id: string;
+  standard_id: string;
+  code?: string;
+  name: string;
+  description?: string;
+  formula_expr?: string;
+  unit: string;
+  result_type: string;
+  is_mandatory: boolean;
+}
+
+export interface MethodFull {
+  method: Method;
+  inputs: MethodInput[];
+  limits: NormativeLimit[];
+  limit_conditions?: Record<string, LimitCondition[]>;
+}
+
+export interface MethodInput {
+  id: string;
+  method_id: string;
+  param_key: string;
+  label: string;
+  unit?: string;
+  input_type: string;
+  is_required: boolean;
+}
+
+export interface NormativeLimit {
+  id: string;
+  method_id: string;
+  limit_type: string;
+  min_value?: number | null;
+  max_value?: number | null;
+  discrete_values?: string[];
+  note?: string;
+  priority: number;
+}
+
+export interface LimitCondition {
+  id: string;
+  limit_id: string;
+  dimension_key: string;
+  condition_operator: string;
+  expected_value: string;
+}
+
+export interface ContextDimension {
+  id: string;
+  key_name: string;
+  label: string;
+  data_type: string;
+  possible_values?: string[];
+}
+
+export interface StandardFull {
+  standard_id: string;
+  dimensions: ContextDimension[];
+  methods: Record<string, MethodFull>;
+}
+
+export interface UpdateStandardDTO {
+  material_id: string;
+  name: string;
+  description?: string;
+  dimensions?: ContextDimensionDTO[];
+  methods?: UpdateMethodDTO[];
+}
+
+export interface UpdateMethodDTO {
+  id?: string;
+  code: string;
+  name: string;
+  is_mandatory: boolean;
+  formula_expr?: string;
+  unit: string;
+  inputs?: MethodInputDTO[];
+  limits?: CreateLimitDTO[];
+}

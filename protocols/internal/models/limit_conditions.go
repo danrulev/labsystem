@@ -10,10 +10,11 @@ type LimitCondition struct {
 }
 
 type CreateLimitDTO struct {
-	LimitType  string         `json:"limit_type"`
-	MinValue   *float64       `json:"min_value,omitempty"`
-	MaxValue   *float64       `json:"max_value,omitempty"`
-	Conditions []ConditionDTO `json:"conditions,omitempty"`
+	LimitType      string         `json:"limit_type"`
+	MinValue       *float64       `json:"min_value,omitempty"`
+	MaxValue       *float64       `json:"max_value,omitempty"`
+	DiscreteValues []string       `json:"discrete_values,omitempty"` // ← NEW
+	Conditions     []ConditionDTO `json:"conditions,omitempty"`
 }
 
 type ConditionDTO struct {

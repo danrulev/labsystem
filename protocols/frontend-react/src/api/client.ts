@@ -78,37 +78,14 @@ import type {
   CreateUserDTO,
   UpdateUserDTO,
   PaginatedMeta,
+  Standard,
+  UpdateStandardDTO,
+  CreateStandardDTO,
+  Method,
+  MethodFull,
+  ContextDimension,
+  StandardFull,
 } from './types';
-
-export interface Standard {
-  id: string;
-  name: string;
-  material_id?: string;
-  description?: string;
-}
-
-export interface Method {
-  id: string;
-  standard_id?: string;
-  code?: string;
-  name: string;
-  unit?: string;
-  formula_expr?: string;
-  description?: string;
-}
-
-export interface MethodInput {
-  param_key: string;
-  label: string;
-  unit?: string;
-  is_required: boolean;
-}
-
-export interface MethodDetails {
-  method: Method;
-  inputs: MethodInput[];
-  limits?: any[];
-}
 
 export const api = {
   // Аутентификация
@@ -145,14 +122,43 @@ export const api = {
   // Стандарты и методы
   getStandardsByMaterial: (materialId: string) =>
     request<Standard[]>(`/standard/material/${materialId}`),
+
+  createStandard: (data: CreateStandardDTO) =>
+    request<{ id: string }>('/standard', { method: 'POST', body: JSON.stringify(data) }),
+
   getMethodsByStandard: (standardId: string) =>
     request<Method[]>(`/standard/${standardId}/methods`),
-  getMethodDetails: (id: string) =>
-    request<MethodDetails>(`/standard/method/${id}/details`),
-  getStandardDimensions: (id: string) =>
-    request<Array<{ key_name: string; label: string; possible_values?: string[]; description?: string }>>(
-      `/standard/${id}/dimensions`
-    ),
+
+  getMethodsFullByStandard: (standardId: string) =>
+    request<Record<string, MethodFull>>(`/standard/${standardId}/methods/full`),
+
+  getMethodDetails: (methodId: string) =>
+    request<MethodFull>(`/standard/method/${methodId}/details`),
+
+  getStandardDimensions: (standardId: string) =>
+    request<ContextDimension[]>(`/standard/${standardId}/dimensions`),
+
+  getStandardFull: (standardId: string) =>
+    request<StandardFull>(`/standard/${standardId}/full`),
+
+  linkDimensionToStandard: (standardId: string, dimensionId: string) =>
+    request<{ status: string }>(`/standard/${standardId}/dimensions/${dimensionId}`, { method: 'POST' }),
+
+  invalidateStandardCache: (standardId: string) =>
+    request<{ status: string }>(`/standard/cache/${standardId}`, { method: 'DELETE' }),
+
+  updateStandard: (id: string, data: UpdateStandardDTO) =>
+    request<{ status: string }>(`/standard/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  deleteStandard: (id: string) =>
+    request<{ status: string }>(`/standard/${id}`, { method: 'DELETE' }),
+
+  // Dimensions
+  getAvailableDimensions: () =>
+    request<ContextDimension[]>('/dimension'),
 
   // Группы
   getGroups: (params: string = '') => {
@@ -167,7 +173,7 @@ export const api = {
   deleteGroup: (id: string) =>
     request<{ status: string }>(`/group/${id}`, { method: 'DELETE' }),
 
- // Протоколы
+  // Протоколы
   getProtocols: (params: string = '') => {
     const url = params ? `/protocol?${params}` : '/protocol';
     return request<ProtocolListResponse>(url);
@@ -176,7 +182,7 @@ export const api = {
   getProtocolsByGroup: (groupId: string) =>
     request<Protocol[]>(`/protocol/groups/${groupId}`),
   createProtocol: (data: CreateProtocolRequest) =>
-  request<{ id: string }>('/protocol', { method: 'POST', body: JSON.stringify(data) }),
+    request<{ id: string }>('/protocol', { method: 'POST', body: JSON.stringify(data) }),
   createProtocolForSample: (sampleId: string, data: CreateProtocolForSampleDTO) =>
     request<{ id: string; protocol_number: string }>(`/protocol/sample/${sampleId}`, {
       method: 'POST',
@@ -193,6 +199,7 @@ export const api = {
     request<any>(`/protocol/${id}`, { method: 'DELETE' }),
   downloadProtocolPDF: (id: string) => requestBlob(`/report/protocol/${id}/pdf`),
 
+  // Пользователи
   getUsers: (params: string = '') => {
     const url = params ? `/users?${params}` : '/users';
     return request<{ items: User[]; meta: PaginatedMeta }>(url);

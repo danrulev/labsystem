@@ -10,7 +10,7 @@ type ContextDimension struct {
 }
 
 type ContextDimensionDTO struct {
-	KeyName        string   `json:"key_name"`
+	KeyName        string   `json:"key_name" validate:"required,keyname,min=1,max=50"`
 	Label          string   `json:"label"`
 	DataType       string   `json:"data_type"`
 	PossibleValues []string `json:"possible_values"`

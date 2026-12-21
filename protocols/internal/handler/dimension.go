@@ -36,7 +36,7 @@ func (h *Handler) getAvailableDimensions(c *gin.Context) {
 func (h *Handler) addDimension(c *gin.Context) {
 	var dim models.ContextDimension
 	if err := c.BindJSON(&dim); err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "addDimension", "invalid data", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "addDimension", "invalid data", err)
 		return
 	}
 
@@ -63,7 +63,7 @@ func (h *Handler) updatePossibleValues(c *gin.Context) {
 		Values []string `json:"values" binding:"required"`
 	}
 	if err := c.BindJSON(&req); err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "updatePossibleValues", "invalid data", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "updatePossibleValues", "invalid data", err)
 		return
 	}
 
@@ -78,6 +78,7 @@ func (h *Handler) deletePossibleValues(c *gin.Context) {
 	id := c.Param("id")
 	if err := h.dimension.DeletePossibleValues(c.Request.Context(), id); err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "deletePossibleValues", "service error", err)
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "values_deleted"})
 }

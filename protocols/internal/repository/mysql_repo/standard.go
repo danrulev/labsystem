@@ -3,6 +3,7 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -77,8 +78,25 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 			err := tx.GetContext(ctx, &dimID, `SELECT id FROM context_dimensions WHERE key_name = ?`, dimDTO.KeyName)
 
 			if err == sql.ErrNoRows {
-				dimLog.Warn("dimension not found in global registry", zap.String("key_name", dimDTO.KeyName))
-				return "", fmt.Errorf("dimension with key_name '%s' not found in global registry", dimDTO.KeyName)
+				// Создаём новый dimension
+				dimID = uuid.New().String()
+				possibleValuesJSON := "null"
+				if len(dimDTO.PossibleValues) > 0 {
+					b, marshalErr := json.Marshal(dimDTO.PossibleValues)
+					if marshalErr != nil {
+						return "", fmt.Errorf("failed to marshal possible_values: %w", marshalErr)
+					}
+					possibleValuesJSON = string(b)
+				}
+				_, insertErr := tx.ExecContext(
+					ctx,
+					`INSERT INTO context_dimensions (id, key_name, label, data_type, possible_values) VALUES (?, ?, ?, ?, ?)`,
+					dimID, dimDTO.KeyName, dimDTO.Label, dimDTO.DataType, possibleValuesJSON,
+				)
+				if insertErr != nil {
+					return "", fmt.Errorf("failed to create dimension %s: %w", dimDTO.KeyName, insertErr)
+				}
+				dimLog.Info("dimension auto-created", zap.String("key_name", dimDTO.KeyName))
 			} else if err != nil {
 				dimLog.Error("failed to find dimension", zap.Error(err))
 				_ = stmtLink.Close()
@@ -169,6 +187,14 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 			limitID := uuid.New().String()
 			discreteJSON := "null"
 
+			if len(lim.DiscreteValues) > 0 {
+				b, err := json.Marshal(lim.DiscreteValues)
+				if err != nil {
+					return "", fmt.Errorf("failed to marshal discrete_values: %w", err)
+				}
+				discreteJSON = string(b)
+			}
+
 			_, err = stmtLimit.ExecContext(
 				ctx,
 				limitID, methodID, lim.LimitType, lim.MinValue, lim.MaxValue, discreteJSON, 0,
@@ -197,6 +223,316 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 
 	r.log.Info("Standard created successfully", zap.String("id", stdID), zap.Int("methods_inserted", len(req.Methods)))
 	return stdID, nil
+}
+
+// UpdateFull обновляет стандарт, его dimensions и методы в одной транзакции.
+// - standards: UPDATE
+// - standard_context_dims: DELETE + INSERT
+// - test_methods: UPDATE (если ID передан) или INSERT (если нет); DELETE отсутствующих
+// - method_inputs: DELETE + INSERT для каждого метода
+// - normative_limits: DELETE + INSERT для каждого метода
+// - limit_conditions: DELETE + INSERT для каждого лимита
+func (r *StandardRepo) UpdateFull(ctx context.Context, standardID string, req models.UpdateStandardRequest) error {
+	log := logQuery(
+		ctx, r.log, "UPDATE (TX)", "standards + dimensions + methods",
+		zap.String("standard_id", standardID),
+		zap.String("name", req.Name),
+		zap.Int("methods_count", len(req.Methods)),
+		zap.Int("dimensions_count", len(req.Dimensions)),
+	)
+	log.Info("starting standard update transaction")
+
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			if rbErr := tx.Rollback(); rbErr != nil {
+				log.Error("transaction rollback failed", zap.Error(rbErr))
+			}
+		}
+	}()
+
+	// 1. Проверяем, что стандарт существует
+	var existingID string
+	err = tx.GetContext(ctx, &existingID, `SELECT id FROM standards WHERE id = ?`, standardID)
+	if err == sql.ErrNoRows {
+		return models.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("failed to check standard: %w", err)
+	}
+
+	// 2. Обновляем стандарт
+	_, err = tx.ExecContext(
+		ctx,
+		`UPDATE standards SET name = ?, description = ? WHERE id = ?`,
+		req.Name, req.Description, standardID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update standard: %w", err)
+	}
+
+	// 3. Заменяем dimensions (delete + insert)
+	if _, err = tx.ExecContext(ctx, `DELETE FROM standard_context_dims WHERE standard_id = ?`, standardID); err != nil {
+		return fmt.Errorf("failed to delete standard dimensions: %w", err)
+	}
+
+	if len(req.Dimensions) > 0 {
+		stmtLink, err := tx.PreparexContext(ctx,
+			`INSERT INTO standard_context_dims (id, standard_id, dimension_id) VALUES (?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("failed to prepare dimension link: %w", err)
+		}
+		defer stmtLink.Close()
+
+		for _, dimDTO := range req.Dimensions {
+			var dimID string
+			err := tx.GetContext(ctx, &dimID, `SELECT id FROM context_dimensions WHERE key_name = ?`, dimDTO.KeyName)
+			if err == sql.ErrNoRows {
+				// Автосоздание dimension
+				dimID = uuid.New().String()
+				possibleJSON := "null"
+				if len(dimDTO.PossibleValues) > 0 {
+					b, mErr := json.Marshal(dimDTO.PossibleValues)
+					if mErr != nil {
+						return fmt.Errorf("failed to marshal possible_values: %w", mErr)
+					}
+					possibleJSON = string(b)
+				}
+				if _, insertErr := tx.ExecContext(
+					ctx,
+					`INSERT INTO context_dimensions (id, key_name, label, data_type, possible_values) VALUES (?, ?, ?, ?, ?)`,
+					dimID, dimDTO.KeyName, dimDTO.Label, dimDTO.DataType, possibleJSON,
+				); insertErr != nil {
+					return fmt.Errorf("failed to create dimension %s: %w", dimDTO.KeyName, insertErr)
+				}
+			} else if err != nil {
+				return fmt.Errorf("failed to find dimension %s: %w", dimDTO.KeyName, err)
+			}
+
+			if _, linkErr := stmtLink.ExecContext(ctx, uuid.New().String(), standardID, dimID); linkErr != nil {
+				return fmt.Errorf("failed to link dimension %s: %w", dimDTO.KeyName, linkErr)
+			}
+		}
+	}
+
+	// 4. Методы: собираем ID существующих методов стандарта
+	existingMethodIDs := make(map[string]bool)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM test_methods WHERE standard_id = ?`, standardID)
+	if err != nil {
+		return fmt.Errorf("failed to query existing methods: %w", err)
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		existingMethodIDs[id] = true
+	}
+	rows.Close()
+
+	// 5. Обрабатываем методы из запроса
+	processedIDs := make(map[string]bool)
+
+	stmtMethodInsert, err := tx.PreparexContext(ctx,
+		`INSERT INTO test_methods (id, standard_id, code, name, formula_expr, unit, result_type, is_mandatory)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return fmt.Errorf("failed to prepare method insert: %w", err)
+	}
+	defer stmtMethodInsert.Close()
+
+	stmtMethodUpdate, err := tx.PreparexContext(ctx,
+		`UPDATE test_methods SET code = ?, name = ?, formula_expr = ?, unit = ?, is_mandatory = ?
+		 WHERE id = ? AND standard_id = ?`)
+	if err != nil {
+		return fmt.Errorf("failed to prepare method update: %w", err)
+	}
+	defer stmtMethodUpdate.Close()
+
+	stmtInput, err := tx.PreparexContext(ctx,
+		`INSERT INTO method_inputs (id, method_id, param_key, label, unit, input_type, is_required)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return fmt.Errorf("failed to prepare input insert: %w", err)
+	}
+	defer stmtInput.Close()
+
+	stmtLimit, err := tx.PreparexContext(ctx,
+		`INSERT INTO normative_limits (id, method_id, limit_type, min_value, max_value, discrete_values, priority)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return fmt.Errorf("failed to prepare limit insert: %w", err)
+	}
+	defer stmtLimit.Close()
+
+	stmtCondition, err := tx.PreparexContext(ctx,
+		`INSERT INTO limit_conditions (id, limit_id, dimension_key, condition_operator, expected_value)
+		 VALUES (?, ?, ?, ?, ?)`)
+	if err != nil {
+		return fmt.Errorf("failed to prepare condition insert: %w", err)
+	}
+	defer stmtCondition.Close()
+
+	for _, mReq := range req.Methods {
+		isMandatory := 0
+		if mReq.IsMandatory {
+			isMandatory = 1
+		}
+
+		var methodID string
+		if mReq.ID != nil && *mReq.ID != "" {
+			// Обновляем существующий метод
+			methodID = *mReq.ID
+			if _, err := stmtMethodUpdate.ExecContext(
+				ctx,
+				mReq.Code, mReq.Name, mReq.FormulaExpr, mReq.Unit, isMandatory, methodID, standardID,
+			); err != nil {
+				return fmt.Errorf("failed to update method %s: %w", methodID, err)
+			}
+			processedIDs[methodID] = true
+		} else {
+			// Создаём новый
+			methodID = uuid.New().String()
+			if _, err := stmtMethodInsert.ExecContext(
+				ctx,
+				methodID, standardID, mReq.Code, mReq.Name, mReq.FormulaExpr, mReq.Unit, "scalar", isMandatory,
+			); err != nil {
+				return fmt.Errorf("failed to insert method %s: %w", mReq.Name, err)
+			}
+			processedIDs[methodID] = true
+		}
+
+		// Удаляем старые inputs/limits/conditions для этого метода
+		if _, err := tx.ExecContext(ctx, `DELETE FROM method_inputs WHERE method_id = ?`, methodID); err != nil {
+			return fmt.Errorf("failed to delete method inputs: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM limit_conditions WHERE limit_id IN (SELECT id FROM normative_limits WHERE method_id = ?)`, methodID); err != nil {
+			return fmt.Errorf("failed to delete limit conditions: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM normative_limits WHERE method_id = ?`, methodID); err != nil {
+			return fmt.Errorf("failed to delete method limits: %w", err)
+		}
+
+		// Вставляем inputs
+		for _, inp := range mReq.Inputs {
+			isReq := 0
+			if inp.IsRequired {
+				isReq = 1
+			}
+			if _, err := stmtInput.ExecContext(
+				ctx,
+				uuid.New().String(), methodID, inp.ParamKey, inp.Label, inp.Unit, inp.InputType, isReq,
+			); err != nil {
+				return fmt.Errorf("failed to insert input %s: %w", inp.ParamKey, err)
+			}
+		}
+
+		// Вставляем limits + conditions
+		for _, lim := range mReq.Limits {
+			limitID := uuid.New().String()
+			discreteJSON := "null"
+			if len(lim.DiscreteValues) > 0 {
+				b, mErr := json.Marshal(lim.DiscreteValues)
+				if mErr != nil {
+					return fmt.Errorf("failed to marshal discrete_values: %w", mErr)
+				}
+				discreteJSON = string(b)
+			}
+
+			if _, err := stmtLimit.ExecContext(
+				ctx,
+				limitID, methodID, lim.LimitType, lim.MinValue, lim.MaxValue, discreteJSON, 0,
+			); err != nil {
+				return fmt.Errorf("failed to insert limit: %w", err)
+			}
+
+			for _, cond := range lim.Conditions {
+				if _, err := stmtCondition.ExecContext(
+					ctx,
+					uuid.New().String(), limitID, cond.DimensionKey, cond.Operator, cond.ExpectedValue,
+				); err != nil {
+					return fmt.Errorf("failed to insert condition: %w", err)
+				}
+			}
+		}
+	}
+
+	// 6. Удаляем методы, которых нет в новом списке
+	for id := range existingMethodIDs {
+		if processedIDs[id] {
+			continue
+		}
+		// Проверяем, есть ли ссылки на метод в test_results
+		var refCount int64
+		if err := tx.GetContext(ctx, &refCount, `SELECT COUNT(*) FROM test_results WHERE method_id = ?`, id); err != nil {
+			return fmt.Errorf("failed to check method references: %w", err)
+		}
+		if refCount > 0 {
+			return fmt.Errorf("невозможно удалить метод %s: на него ссылаются результаты испытаний (%d)", id, refCount)
+		}
+
+		if _, err := tx.ExecContext(ctx, `DELETE FROM method_inputs WHERE method_id = ?`, id); err != nil {
+			return fmt.Errorf("failed to delete method inputs: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM limit_conditions WHERE limit_id IN (SELECT id FROM normative_limits WHERE method_id = ?)`, id); err != nil {
+			return fmt.Errorf("failed to delete limit conditions: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM normative_limits WHERE method_id = ?`, id); err != nil {
+			return fmt.Errorf("failed to delete method limits: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM test_methods WHERE id = ?`, id); err != nil {
+			return fmt.Errorf("failed to delete method: %w", err)
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		log.Error("transaction commit failed", zap.Error(err))
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	r.log.Info("standard updated successfully", zap.String("id", standardID))
+	return rows.Err()
+}
+
+func (r *StandardRepo) DeleteStandard(ctx context.Context, standardID string) error {
+	log := logQuery(ctx, r.log, "DELETE", "standards", zap.String("standard_id", standardID))
+	log.Debug("deleting standard")
+
+	// Проверяем, что стандарт существует
+	var existingID string
+	err := r.db.GetContext(ctx, &existingID, `SELECT id FROM standards WHERE id = ?`, standardID)
+	if err == sql.ErrNoRows {
+		return models.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	// Удаляем (каскадно: test_methods → method_inputs, normative_limits → limit_conditions)
+	// Если на методы ссылаются test_results — FOREIGN KEY constraint failed
+	_, err = r.db.ExecContext(ctx, `DELETE FROM standards WHERE id = ?`, standardID)
+	if err != nil {
+		if isForeignKeyViolation(err) {
+			return fmt.Errorf("невозможно удалить стандарт: на его методы ссылаются результаты испытаний")
+		}
+		return err
+	}
+
+	log.Info("standard deleted successfully")
+	return nil
+}
+
+func isForeignKeyViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "FOREIGN KEY constraint failed") ||
+		strings.Contains(msg, "foreign key constraint")
 }
 
 func (r *StandardRepo) GetApplicableLimit(ctx context.Context, methodID string, contextParams map[string]string) (models.NormativeLimit, error) {
@@ -354,9 +690,8 @@ func (r *StandardRepo) GetTestMethod(ctx context.Context, methodID string) (mode
 	method := models.TestMethod{}
 	err := r.db.QueryRowxContext(
 		ctx,
-		`SELECT id, standard_id, code, name, formula_expr, unit, result_type, is_mandatory 
-		 FROM test_methods WHERE id = ?`,
-		methodID,
+		`SELECT id, standard_id, code, name, COALESCE(formula_expr, '') as formula_expr, unit, result_type, is_mandatory 
+	 FROM test_methods WHERE id = ?`, methodID,
 	).StructScan(&method)
 
 	if err == sql.ErrNoRows {
@@ -403,7 +738,7 @@ func (r *StandardRepo) GetMethodsByStandardID(ctx context.Context, standardID st
 	var methods []models.TestMethod
 	err := r.db.SelectContext(
 		ctx, &methods,
-		`SELECT id, standard_id, code, name, description, formula_expr, unit, result_type, is_mandatory 
+		`SELECT id, standard_id, code, name, description, COALESCE(formula_expr, '') as formula_expr, unit, result_type, is_mandatory 
 		 FROM test_methods 
 		 WHERE standard_id = ? 
 		 ORDER BY name`,
@@ -812,4 +1147,10 @@ func (r *StandardRepo) LinkDimensionToStandard(ctx context.Context, standardID, 
 	log.Info("dimension linked to standard successfully",
 		zap.String("link_id", id))
 	return err
+}
+
+func (r *StandardRepo) GetMethodReferences(ctx context.Context, methodID string) (int64, error) {
+	var count int64
+	err := r.db.GetContext(ctx, &count, `SELECT COUNT(*) FROM test_results WHERE method_id = ?`, methodID)
+	return count, err
 }

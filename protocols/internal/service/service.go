@@ -36,6 +36,8 @@ type MaterialRepo interface {
 // StandardRepo управляет стандартами, методами и нормативами
 type StandardRepo interface {
 	CreateFull(ctx context.Context, req models.CreateStandardRequest) (string, error)
+	UpdateFull(ctx context.Context, standardID string, req models.UpdateStandardRequest) error
+	DeleteStandard(ctx context.Context, standardID string) error
 	GetByMaterialID(ctx context.Context, materialID string) ([]models.Standard, error)
 	GetApplicableLimit(ctx context.Context, methodID string, contextParams map[string]string) (models.NormativeLimit, error)
 	GetTestMethod(ctx context.Context, methodID string) (models.TestMethod, error)

@@ -29,3 +29,22 @@ type CreateMethodDTO struct {
 	Inputs      []MethodInputDTO `json:"inputs,omitempty"`
 	Limits      []CreateLimitDTO `json:"limits,omitempty"`
 }
+
+type UpdateStandardRequest struct {
+	MaterialID  string                `json:"material_id"`
+	Name        string                `json:"name"`
+	Description string                `json:"description,omitempty"`
+	Dimensions  []ContextDimensionDTO `json:"dimensions,omitempty"`
+	Methods     []UpdateMethodDTO     `json:"methods,omitempty"`
+}
+
+type UpdateMethodDTO struct {
+	ID          *string          `json:"id,omitempty"` // если передан — обновить, иначе — создать
+	Code        string           `json:"code"`
+	Name        string           `json:"name"`
+	IsMandatory bool             `json:"is_mandatory"`
+	FormulaExpr string           `json:"formula_expr,omitempty"`
+	Unit        string           `json:"unit"`
+	Inputs      []MethodInputDTO `json:"inputs,omitempty"`
+	Limits      []CreateLimitDTO `json:"limits,omitempty"`
+}

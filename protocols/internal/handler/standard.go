@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 
 	"desktop_lab/internal/models"
@@ -16,6 +17,9 @@ func (h *Handler) initStandardRoutes(api *gin.RouterGroup) {
 	{
 		// Создание стандарта - только инженер и админ
 		auth.POST("/", h.createStandard)
+
+		auth.PUT("/:id", h.updateStandard)
+		auth.DELETE("/:id", h.deleteStandard)
 		// Чтение стандартов - все аутентифицированные
 		auth.GET("/material/:id", h.getStandardsByMaterialID)
 		auth.GET("/:id/methods", h.getMethodsByStandardID)
@@ -33,12 +37,12 @@ func (h *Handler) initStandardRoutes(api *gin.RouterGroup) {
 func (h *Handler) createStandard(c *gin.Context) {
 	var input models.CreateStandardRequest
 	if err := c.BindJSON(&input); err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "createStandard", "invalid data", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "createStandard", "invalid data", err)
 		return
 	}
 
 	if err := valid.ValidateStruct(input); err != nil {
-		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		h.newErrorResponse(c, http.StatusBadRequest, "createStandard", err.Error(), err)
 		return
 	}
 
@@ -48,6 +52,54 @@ func (h *Handler) createStandard(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"id": id})
+}
+
+func (h *Handler) updateStandard(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "updateStandard", "id param is empty", nil)
+		return
+	}
+
+	var req models.UpdateStandardRequest
+	if err := c.BindJSON(&req); err != nil {
+		h.newErrorResponse(c, http.StatusBadRequest, "updateStandard", "invalid data", err)
+		return
+	}
+	if err := valid.ValidateStruct(req); err != nil {
+		h.newValidationErrorResponse(c, "updateStandard", err)
+		return
+	}
+
+	if err := h.standard.UpdateStandard(c.Request.Context(), id, req); err != nil {
+		if errors.Is(err, models.ErrNotFound) {
+			h.newErrorResponse(c, http.StatusNotFound, "updateStandard", "standard not found", err)
+			return
+		}
+		h.newErrorResponse(c, http.StatusInternalServerError, "updateStandard", "service error", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "updated"})
+}
+
+func (h *Handler) deleteStandard(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "deleteStandard", "id param is empty", nil)
+		return
+	}
+
+	if err := h.standard.DeleteStandard(c.Request.Context(), id); err != nil {
+		if errors.Is(err, models.ErrNotFound) {
+			h.newErrorResponse(c, http.StatusNotFound, "deleteStandard", "standard not found", err)
+			return
+		}
+		h.newErrorResponse(c, http.StatusInternalServerError, "deleteStandard", "service error", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
 func (h *Handler) getStandardsByMaterialID(c *gin.Context) {
@@ -150,20 +202,20 @@ func (h *Handler) invalidateStandardCache(c *gin.Context) {
 }
 
 func (h *Handler) linkDimensionToStandard(c *gin.Context) {
-	stdID := c.Param("stdID")
+	stdID := c.Param("id")
 	if stdID == "" {
-		h.newErrorResponse(c, http.StatusBadRequest, "linkDimensionToStandard", "stdID param is empty", nil)
+		h.newErrorResponse(c, http.StatusBadRequest, "linkDimensionToStandard", "id param is empty", nil)
 		return
 	}
 
-	dimID := c.Param("dimID")
-	if stdID == "" {
-		h.newErrorResponse(c, http.StatusBadRequest, "linkDimensionToStandard", "dimID param is empty", nil)
+	dimID := c.Param("dimId")
+	if dimID == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "linkDimensionToStandard", "dimId param is empty", nil)
 		return
 	}
 
 	if err := h.standard.LinkDimensionToStandard(c.Request.Context(), stdID, dimID); err != nil {
-		h.newErrorResponse(c, http.StatusBadRequest, "linkDimensionToStandard", "id param is empty", nil)
+		h.newErrorResponse(c, http.StatusInternalServerError, "linkDimensionToStandard", "service error", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "linked"})

@@ -12,6 +12,7 @@ const NAV = [
 
 const ADMIN_NAV = [
   { to: '/materials', icon: '🧪', label: 'Материалы' },
+  { to: '/standards', icon: '📋', label: 'Стандарты' },
   { to: '/users', icon: '👥', label: 'Пользователи' },
 ];
 
