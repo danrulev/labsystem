@@ -20,27 +20,29 @@ func NewMaterialService(repo MaterialRepo, log *zap.Logger) *MaterialService {
 	return &MaterialService{repo: repo, log: log}
 }
 
-func (s *MaterialService) Create(ctx context.Context, name, code string) (models.Material, error) {
+func (s *MaterialService) Create(ctx context.Context, req models.CreateMaterialRequest) (models.Material, error) {
 	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "Create"),
-		zap.String("material_name", name),
-		zap.String("material_code", code),
+		zap.String("material_name", req.Name),
+		zap.String("material_code", req.Code),
 	)
 	log.Debug("creating new material")
 
-	if name == "" {
+	if req.Name == "" {
 		log.Warn("validation failed: name is required")
 		return models.Material{}, fmt.Errorf("name is required")
 	}
 
 	mat := models.Material{
-		ID:   uuid.New().String(),
-		Name: name,
-		Code: code,
+		ID:          uuid.New().String(),
+		Name:        req.Name,
+		Description: req.Description,
+		Code:        req.Code,
+		IsActive:    true,
 	}
 
-	if err := s.repo.Create(ctx, mat); err != nil {
+	if _, err := s.repo.Create(ctx, req); err != nil {
 		log.Error("failed to create material in repo", zap.Error(err))
 		return models.Material{}, err
 	}
@@ -86,17 +88,17 @@ func (s *MaterialService) GetByID(ctx context.Context, id string) (models.Materi
 	return mat, nil
 }
 
-func (s *MaterialService) GetOrCreate(ctx context.Context, name, code string) (string, error) {
+func (s *MaterialService) GetOrCreate(ctx context.Context, req models.CreateMaterialRequest) (string, error) {
 	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "GetOrCreate"),
-		zap.String("material_name", name),
-		zap.String("material_code", code),
+		zap.String("material_name", req.Name),
+		zap.String("material_code", req.Code),
 	)
 	log.Debug("getting or creating material")
 
 	// Пробуем найти
-	mat, err := s.repo.GetByName(ctx, name)
+	mat, err := s.repo.GetByName(ctx, req.Name)
 	if err != nil {
 		log.Error("failed to search material by name in repo", zap.Error(err))
 		return "", err
@@ -110,7 +112,7 @@ func (s *MaterialService) GetOrCreate(ctx context.Context, name, code string) (s
 
 	// Если не нашли, создаем
 	log.Info("material not found, creating new one")
-	newMat, err := s.Create(ctx, name, code)
+	newMat, err := s.Create(ctx, req)
 	if err != nil {
 		// Create уже залогировал ошибку, но добавим контекст
 		log.Error("failed to create new material in GetOrCreate", zap.Error(err))
@@ -119,61 +121,4 @@ func (s *MaterialService) GetOrCreate(ctx context.Context, name, code string) (s
 
 	log.Info("new material created via GetOrCreate", zap.String("material_id", newMat.ID))
 	return newMat.ID, nil
-}
-
-func (s *MaterialService) GetContextDimensionsByMaterialID(ctx context.Context, materialID string) ([]models.ContextDimension, error) {
-	log := contextkeys.LoggerWith(
-		ctx, s.log,
-		zap.String("service_name", "GetContextDimensionsByMaterialID"),
-		zap.String("material_id", materialID),
-	)
-	log.Debug("fetching context dimensions for material")
-
-	dimensions, err := s.repo.GetContextDimensionsByMaterialID(ctx, materialID)
-	if err != nil {
-		log.Error("failed to get context dimensions from repo", zap.Error(err))
-		return nil, err
-	}
-
-	log.Debug("successfully retrieved context dimensions", zap.Int("count", len(dimensions)))
-	return dimensions, nil
-}
-
-func (s *MaterialService) AddContextDimensionToMaterial(ctx context.Context, materialID, dimensionID string, isRequired bool) error {
-	log := contextkeys.LoggerWith(
-		ctx, s.log,
-		zap.String("service_name", "AddContextDimensionToMaterial"),
-		zap.String("material_id", materialID),
-		zap.String("dimension_id", dimensionID),
-		zap.Bool("is_required", isRequired),
-	)
-	log.Debug("adding context dimension to material")
-
-	err := s.repo.AddContextDimensionToMaterial(ctx, materialID, dimensionID, isRequired)
-	if err != nil {
-		log.Error("failed to add context dimension to material in repo", zap.Error(err))
-		return err
-	}
-
-	log.Info("context dimension successfully added to material")
-	return nil
-}
-
-func (s *MaterialService) DeleteContextDimensionFromMaterial(ctx context.Context, materialID, dimensionID string) error {
-	log := contextkeys.LoggerWith(
-		ctx, s.log,
-		zap.String("service_name", "DeleteContextDimensionFromMaterial"),
-		zap.String("material_id", materialID),
-		zap.String("dimension_id", dimensionID),
-	)
-	log.Info("deleting context dimension from material")
-
-	err := s.repo.DeleteContextDimensionFromMaterial(ctx, materialID, dimensionID)
-	if err != nil {
-		log.Error("failed to delete context dimension from material in repo", zap.Error(err))
-		return err
-	}
-
-	log.Info("context dimension successfully deleted from material")
-	return nil
 }

@@ -10,7 +10,10 @@ CREATE TABLE IF NOT EXISTS materials (
     id TEXT PRIMARY KEY, -- UUID
     name TEXT NOT NULL UNIQUE,
     code TEXT, -- Краткий код, например 'AB', 'PB'
-    created_at TEXT DEFAULT (datetime('now'))
+    description TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT
 );
 
 -- ГОСТы и другие стандарты

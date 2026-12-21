@@ -23,6 +23,92 @@ func NewDimensionRepo(db *sqlx.DB, log *zap.Logger) *DimensionRepo {
 	return &DimensionRepo{db: db, log: log}
 }
 
+func (r *DimensionRepo) GetContextDimensionsByMaterialID(ctx context.Context, materialID string) ([]models.ContextDimension, error) {
+	log := logQuery(ctx, r.log, "SELECT", "materials", zap.String("material_id", materialID))
+	log.Debug("fetching context dimensions for material")
+
+	query := `
+		SELECT cd.id, cd.key_name, cd.label, cd.data_type, cd.possible_values, cd.description
+		FROM context_dimensions cd
+		JOIN material_context_dims mcd ON cd.id = mcd.dimension_id
+		WHERE mcd.material_id = ?
+		ORDER BY cd.label
+	`
+	rows, err := r.db.QueryContext(ctx, query, materialID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var dims []models.ContextDimension
+	for rows.Next() {
+		var d models.ContextDimension
+		var possibleValuesRaw sql.NullString
+		var description sql.NullString
+
+		err := rows.Scan(&d.ID, &d.KeyName, &d.Label, &d.DataType, &possibleValuesRaw, &description)
+		if err != nil {
+			return nil, err
+		}
+
+		if possibleValuesRaw.Valid && possibleValuesRaw.String != "" && possibleValuesRaw.String != "null" {
+			json.Unmarshal([]byte(possibleValuesRaw.String), &d.PossibleValues)
+		} else {
+			d.PossibleValues = []string{}
+		}
+
+		dims = append(dims, d)
+	}
+	if err := rows.Err(); err != nil {
+		log.Error("rows iteration error", zap.Error(err))
+		return nil, err
+	}
+
+	log.Debug("query completed successfully",
+		zap.Int("rows_returned", len(dims)))
+
+	return dims, rows.Err()
+}
+
+func (r *DimensionRepo) AddContextDimensionToMaterial(ctx context.Context, materialID, dimensionID string, isRequired bool) error {
+	log := logQuery(ctx, r.log, "INSERT", "material_context_dims", zap.String("material_id", materialID), zap.String("dimension_id", dimensionID))
+	log.Debug("adding context dimension to material")
+
+	id := uuid.New().String()
+	isReqInt := 0
+	if isRequired {
+		isReqInt = 1
+	}
+
+	_, err := r.db.ExecContext(
+		ctx,
+		`INSERT INTO material_context_dims (id, material_id, dimension_id, is_required) VALUES (?, ?, ?, ?)`,
+		id, materialID, dimensionID, isReqInt,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to add context dimension to material: %w", err)
+	}
+	log.Debug("context dimension added to material successfully")
+
+	return nil
+}
+
+func (r *DimensionRepo) DeleteContextDimensionFromMaterial(ctx context.Context, materialID, dimensionID string) error {
+	log := logQuery(ctx, r.log, "DELETE", "material_context_dims", zap.String("material_id", materialID), zap.String("dimension_id", dimensionID))
+	log.Debug("deleting context dimension from material")
+
+	_, err := r.db.ExecContext(
+		ctx,
+		`DELETE FROM material_context_dims WHERE material_id = ? AND dimension_id = ?`,
+		materialID, dimensionID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to delete context dimension from material: %w", err)
+	}
+	log.Debug("context dimension deleted from material successfully")
+	return nil
+}
+
 // GetAvailableDimensions возвращает все доступные измерения из глобального справочника
 func (r *DimensionRepo) GetAvailableDimensions(ctx context.Context) ([]models.ContextDimension, error) {
 	const query = `SELECT id, key_name, label, data_type, possible_values FROM context_dimensions ORDER BY label`

@@ -11,6 +11,9 @@ import (
 )
 
 type DimensionRepo interface {
+	GetContextDimensionsByMaterialID(ctx context.Context, materialID string) ([]models.ContextDimension, error)
+	AddContextDimensionToMaterial(ctx context.Context, materialID, dimensionID string, isRequired bool) error
+	DeleteContextDimensionFromMaterial(ctx context.Context, materialID, dimensionID string) error
 	GetAvailableDimensions(ctx context.Context) ([]models.ContextDimension, error)
 	GetDimensionByID(ctx context.Context, id string) (models.ContextDimension, error)
 	GetDimensionByKey(ctx context.Context, key string) (models.ContextDimension, error)
@@ -22,13 +25,10 @@ type DimensionRepo interface {
 
 // MaterialRepo работает с базовыми материалами
 type MaterialRepo interface {
-	Create(ctx context.Context, m models.Material) error
+	Create(ctx context.Context, req models.CreateMaterialRequest) (models.Material, error)
 	GetAll(ctx context.Context) ([]models.Material, error)
 	GetByID(ctx context.Context, id string) (models.Material, error)
 	GetByName(ctx context.Context, name string) (models.Material, error)
-	GetContextDimensionsByMaterialID(ctx context.Context, materialID string) ([]models.ContextDimension, error)
-	AddContextDimensionToMaterial(ctx context.Context, materialID, dimensionID string, isRequired bool) error
-	DeleteContextDimensionFromMaterial(ctx context.Context, materialID, dimensionID string) error
 }
 
 // StandardRepo управляет стандартами, методами и нормативами

@@ -43,19 +43,3 @@ func (h *Handler) getMaterialByID(c *gin.Context) {
 
 	c.JSON(http.StatusOK, material)
 }
-
-func (h *Handler) getDimensions(c *gin.Context) {
-	id := c.Param("id")
-	if id == "" {
-		h.newErrorResponse(c, http.StatusBadRequest, "getDimensions", "id param is empty", nil)
-		return
-	}
-
-	dim, err := h.material.GetContextDimensionsByMaterialID(c.Request.Context(), id)
-	if err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "getDimensions", "service error", err)
-		return
-	}
-
-	c.JSON(http.StatusOK, dim)
-}

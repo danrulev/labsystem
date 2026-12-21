@@ -123,3 +123,60 @@ func (s *DimensionService) GetDimensionByKey(ctx context.Context, key string) (m
 	log.Debug("dimension successfully retrieved", zap.String("key_name", dim.KeyName))
 	return dim, nil
 }
+
+func (s *DimensionService) GetContextDimensionsByMaterialID(ctx context.Context, materialID string) ([]models.ContextDimension, error) {
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
+		zap.String("service_name", "GetContextDimensionsByMaterialID"),
+		zap.String("material_id", materialID),
+	)
+	log.Debug("fetching context dimensions for material")
+
+	dimensions, err := s.repo.GetContextDimensionsByMaterialID(ctx, materialID)
+	if err != nil {
+		log.Error("failed to get context dimensions from repo", zap.Error(err))
+		return nil, err
+	}
+
+	log.Debug("successfully retrieved context dimensions", zap.Int("count", len(dimensions)))
+	return dimensions, nil
+}
+
+func (s *DimensionService) AddContextDimensionToMaterial(ctx context.Context, materialID, dimensionID string, isRequired bool) error {
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
+		zap.String("service_name", "AddContextDimensionToMaterial"),
+		zap.String("material_id", materialID),
+		zap.String("dimension_id", dimensionID),
+		zap.Bool("is_required", isRequired),
+	)
+	log.Debug("adding context dimension to material")
+
+	err := s.repo.AddContextDimensionToMaterial(ctx, materialID, dimensionID, isRequired)
+	if err != nil {
+		log.Error("failed to add context dimension to material in repo", zap.Error(err))
+		return err
+	}
+
+	log.Info("context dimension successfully added to material")
+	return nil
+}
+
+func (s *DimensionService) DeleteContextDimensionFromMaterial(ctx context.Context, materialID, dimensionID string) error {
+	log := contextkeys.LoggerWith(
+		ctx, s.log,
+		zap.String("service_name", "DeleteContextDimensionFromMaterial"),
+		zap.String("material_id", materialID),
+		zap.String("dimension_id", dimensionID),
+	)
+	log.Info("deleting context dimension from material")
+
+	err := s.repo.DeleteContextDimensionFromMaterial(ctx, materialID, dimensionID)
+	if err != nil {
+		log.Error("failed to delete context dimension from material in repo", zap.Error(err))
+		return err
+	}
+
+	log.Info("context dimension successfully deleted from material")
+	return nil
+}

@@ -1,8 +1,9 @@
 package handler
 
 import (
-	"desktop_lab/internal/models"
 	"net/http"
+
+	"desktop_lab/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
@@ -88,4 +89,20 @@ func (h *Handler) deleteDimension(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
+func (h *Handler) getDimensions(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "getDimensions", "id param is empty", nil)
+		return
+	}
+
+	dim, err := h.dimension.GetContextDimensionsByMaterialID(c.Request.Context(), id)
+	if err != nil {
+		h.newErrorResponse(c, http.StatusInternalServerError, "getDimensions", "service error", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, dim)
 }

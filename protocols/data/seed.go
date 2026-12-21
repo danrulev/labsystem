@@ -198,7 +198,10 @@ func getOrCreateMaterial(ctx context.Context, svc *service.Services, item Materi
 	}
 
 	// Создаем новый через сервис
-	newMat, err := svc.Materials.Create(ctx, item.Name, item.Code)
+	newMat, err := svc.Materials.Create(ctx, models.CreateMaterialRequest{
+		Name: item.Name,
+		Code: item.Code,
+	})
 	if err != nil {
 		return "", err
 	}
@@ -252,7 +255,7 @@ func linkDimensionToMaterial(ctx context.Context, svc *service.Services, matID, 
 	}
 
 	// Вызываем метод сервиса для связи
-	err := svc.Materials.AddContextDimensionToMaterial(ctx, matID, dimID, isRequired)
+	err := svc.Dimensions.AddContextDimensionToMaterial(ctx, matID, dimID, isRequired)
 	if err != nil {
 		// Игнорируем ошибку уникальности, если связь уже есть
 		if strings.Contains(err.Error(), "UNIQUE") {
