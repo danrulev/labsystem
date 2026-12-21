@@ -46,38 +46,60 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (models.User, error) 
 	log.Debug("fetching user by ID")
 
 	var user models.User
-	// ДОБАВЛЕНО: AND deleted_at IS NULL
+	var createdAt, updatedAt sql.NullString
+
 	err := r.db.QueryRowContext(
 		ctx,
-		"SELECT id, name, email, role FROM users WHERE id = ? AND deleted_at IS NULL", id,
-	).Scan(&user.ID, &user.Name, &user.Email, &user.Role)
+		`SELECT id, name, email, role, created_at, updated_at 
+		 FROM users WHERE id = ? AND deleted_at IS NULL`, id,
+	).Scan(&user.ID, &user.Name, &user.Email, &user.Role, &createdAt, &updatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return models.User{}, fmt.Errorf("user not found")
+			return models.User{}, models.ErrNotFound
 		}
 		return models.User{}, err
 	}
 
-	log.Debug("User fetched successfully", zap.String("id", id))
+	if createdAt.Valid {
+		if t, err := parseTime(createdAt.String); err == nil {
+			user.CreatedAt = t
+		}
+	}
+	if updatedAt.Valid {
+		if t, err := parseTime(updatedAt.String); err == nil {
+			user.UpdatedAt = t
+		}
+	}
+
 	return user, nil
 }
 
 func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*models.User, error) {
-	log := r.log.With(zap.String("method", "GetByEmail"), zap.String("email", email))
-	log.Debug("fetching user by email")
-
 	var user models.User
-	// ДОБАВЛЕНО: AND deleted_at IS NULL
-	err := r.db.QueryRowxContext(
+	var createdAt, updatedAt, deletedAt sql.NullString
+
+	err := r.db.QueryRowContext(
 		ctx,
 		`SELECT id, name, email, password, role, created_at, updated_at, deleted_at 
-	 FROM users WHERE email = ? AND deleted_at IS NULL`, email,
-	).StructScan(&user)
+		 FROM users WHERE email = ? AND deleted_at IS NULL`, email,
+	).Scan(&user.ID, &user.Name, &user.Email, &user.Password, &user.Role,
+		&createdAt, &updatedAt, &deletedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("get user by email: user not found")
+			return nil, models.ErrNotFound
 		}
-		return nil, fmt.Errorf("get user by email: %w", err)
+		return nil, err
+	}
+
+	if createdAt.Valid {
+		if t, err := parseTime(createdAt.String); err == nil {
+			user.CreatedAt = t
+		}
+	}
+	if updatedAt.Valid {
+		if t, err := parseTime(updatedAt.String); err == nil {
+			user.UpdatedAt = t
+		}
 	}
 
 	return &user, nil

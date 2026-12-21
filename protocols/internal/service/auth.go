@@ -45,6 +45,9 @@ func (s *AuthService) SignUp(ctx context.Context, req models.CreateUserRequest) 
 		zap.String("email", req.Email),
 		zap.String("role", req.Role),
 	)
+	if existing, _ := s.user.GetByEmail(ctx, req.Email); existing != nil {
+		return "", fmt.Errorf("пользователь с таким email уже существует")
+	}
 	log.Debug("creating new user")
 
 	hash, err := s.hasher.GenerateHash(req.Password)

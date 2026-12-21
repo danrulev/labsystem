@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"desktop_lab/internal/models"
+	"desktop_lab/pkg/hasher"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -22,7 +23,7 @@ type UserService struct {
 }
 
 func NewUserService(repo UserRepo, log *zap.Logger) *UserService {
-	return &UserService{repo: repo, log: log}
+	return &UserService{repo: repo, hash: hasher.NewHasher(), log: log}
 }
 
 func (s *UserService) List(ctx context.Context, filter models.UserListFilter) (models.UserListResponse, error) {
@@ -50,6 +51,9 @@ func (s *UserService) GetByID(ctx context.Context, id string) (models.User, erro
 }
 
 func (s *UserService) Create(ctx context.Context, req models.CreateUserRequest) (models.User, error) {
+	if existing, _ := s.repo.GetByEmail(ctx, req.Email); existing != nil {
+		return models.User{}, fmt.Errorf("пользователь с таким email уже существует")
+	}
 	hashedPassword, err := s.hash.GenerateHash(req.Password)
 	if err != nil {
 		return models.User{}, fmt.Errorf("failed password save: %w", err)
@@ -69,6 +73,12 @@ func (s *UserService) Create(ctx context.Context, req models.CreateUserRequest) 
 }
 
 func (s *UserService) Update(ctx context.Context, id string, req models.UpdateUserRequest) (models.User, error) {
+	if req.Email != nil {
+		existing, _ := s.repo.GetByEmail(ctx, *req.Email)
+		if existing != nil && existing.ID != id {
+			return models.User{}, fmt.Errorf("пользователь с таким email уже существует")
+		}
+	}
 	if req.Role != nil {
 		user, err := s.repo.GetByID(ctx, id)
 		if err != nil {
@@ -97,6 +107,10 @@ func (s *UserService) Delete(ctx context.Context, id string) error {
 }
 
 func (s *UserService) UpdateRole(ctx context.Context, id, role string) error {
+	if role != models.AdminRole && role != models.EngineerRole &&
+		role != models.TechnicianRole && role != "client" {
+		return fmt.Errorf("некорректная роль: %s", role)
+	}
 	user, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return err
@@ -114,7 +128,7 @@ func (s *UserService) checkNotLastAdmin(ctx context.Context) error {
 	_, total, err := s.repo.List(ctx, models.UserListFilter{
 		Role: &role,
 		Paginated: models.Paginated{
-			Limit: 2,
+			Limit: 1,
 		},
 	})
 	if err != nil {

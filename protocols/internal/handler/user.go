@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strings"
 
 	"desktop_lab/internal/models"
 	"desktop_lab/pkg/valid"
@@ -70,6 +71,10 @@ func (h *Handler) createUser(c *gin.Context) {
 
 	user, err := h.user.Create(c.Request.Context(), req)
 	if err != nil {
+		if strings.Contains(err.Error(), "уже существует") {
+			h.newErrorResponse(c, http.StatusConflict, "createUser", err.Error(), err)
+			return
+		}
 		h.newErrorResponse(c, http.StatusInternalServerError, "createUser", "service error", err)
 		return
 	}

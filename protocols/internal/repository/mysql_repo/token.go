@@ -40,7 +40,7 @@ func (r *TokenRepo) Create(ctx context.Context, token models.Token) error {
 
 	_, err := r.db.ExecContext(
 		ctx,
-		"INSERT INTO tokens (id, user_id, role, expires_at, created_at) VALUES (?, ?, ?, ?)",
+		"INSERT INTO tokens (id, user_id, role, expires_at) VALUES (?, ?, ?, ?)",
 		token.ID, token.UserID, token.Role, expiresStr, nowStr,
 	)
 	if err != nil {

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strings"
 
 	"desktop_lab/internal/models"
 	"desktop_lab/pkg/valid"
@@ -41,7 +42,11 @@ func (h *Handler) signUp(c *gin.Context) {
 
 	userID, err := h.auth.SignUp(c.Request.Context(), input)
 	if err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "sign up", "service error", err)
+		if strings.Contains(err.Error(), "уже существует") {
+			h.newErrorResponse(c, http.StatusConflict, "signUp", err.Error(), err)
+			return
+		}
+		h.newErrorResponse(c, http.StatusInternalServerError, "signUp", "service error", err)
 		return
 	}
 
