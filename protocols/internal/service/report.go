@@ -685,7 +685,7 @@ func (s *ReportService) prepareProtocolTemplateData(
 		if methodsCache != nil {
 			if fullMethod, ok := methodsCache[res.MethodID]; ok {
 				method = fullMethod.Method
-				applicableLimit = s.findMatchingLimitInMemory(fullMethod.Limits, fullMethod.LimitConditions, full.Sample.ContextParams)
+				applicableLimit = findMatchingLimit(fullMethod.Limits, fullMethod.LimitConditions, full.Sample.ContextParams)
 				cacheHit = true
 			}
 		}
@@ -740,52 +740,6 @@ func (s *ReportService) prepareProtocolTemplateData(
 	}
 
 	return data, nil
-}
-
-// findMatchingLimitInMemory - чистая функция, без логирования
-func (s *ReportService) findMatchingLimitInMemory(
-	limits []models.NormativeLimit,
-	conditionsMap map[string][]models.LimitCondition,
-	contextParams map[string]string,
-) models.NormativeLimit {
-	var defaultLimit *models.NormativeLimit
-
-	for i := range limits {
-		limit := limits[i]
-		conds := conditionsMap[limit.ID]
-
-		if len(conds) == 0 {
-			if defaultLimit == nil {
-				defaultLimit = &limit
-			}
-			continue
-		}
-
-		match := true
-		for _, cond := range conds {
-			actualVal, exists := contextParams[cond.DimensionKey]
-			if !exists {
-				match = false
-				break
-			}
-			if cond.ConditionOperator == "=" && actualVal != cond.ExpectedValue {
-				match = false
-				break
-			}
-			if cond.ConditionOperator == "!=" && actualVal == cond.ExpectedValue {
-				match = false
-				break
-			}
-		}
-		if match {
-			return limit
-		}
-	}
-
-	if defaultLimit != nil {
-		return *defaultLimit
-	}
-	return models.NormativeLimit{}
 }
 
 // renderHTML - рендеринг HTML-шаблона

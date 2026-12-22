@@ -23,16 +23,14 @@ func NewMaterialRepo(db *sqlx.DB, log *zap.Logger) *MaterialRepo {
 	return &MaterialRepo{db: db, log: log}
 }
 
-func (r *MaterialRepo) Create(ctx context.Context, req models.CreateMaterialRequest) (models.Material, error) {
+func (r *MaterialRepo) Create(ctx context.Context, req models.Material) (models.Material, error) {
 	log := logQuery(ctx, r.log, "MaterialRepo", "INSERT", "materials", zap.String("name", req.Name))
 	log.Debug("creating material")
 
 	id := uuid.New().String()
 	now := time.Now().UTC().Format(timeLayout)
 	isActive := true
-	if req.IsActive != nil {
-		isActive = *req.IsActive
-	}
+
 	isActiveInt := 0
 	if isActive {
 		isActiveInt = 1

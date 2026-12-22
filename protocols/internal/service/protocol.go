@@ -250,7 +250,7 @@ func (s *ProtocolService) createProtocolWithCache(
 				inputDataMap[inp.ParamKey] = val
 			}
 
-			calcVal, err := s.calculateFormula(method.FormulaExpr, params)
+			calcVal, err := calculateFormula(method.FormulaExpr, params)
 			if err != nil {
 				methodLog.Error("formula calculation failed", zap.Error(err), zap.String("formula", method.FormulaExpr))
 				return models.Protocol{}, fmt.Errorf("ошибка расчета формулы '%s': %w", method.Name, err)
@@ -266,7 +266,12 @@ func (s *ProtocolService) createProtocolWithCache(
 		}
 
 		// --- ВАЛИДАЦИЯ ---
-		applicableLimit := s.findMatchingLimit(fullMethod.Limits, fullMethod.LimitConditions, sample.Sample.ContextParams)
+		applicableLimit := findMatchingLimit(fullMethod.Limits, fullMethod.LimitConditions, sample.Sample.ContextParams)
+		if applicableLimit.ID == "" {
+			methodLog.Debug("no applicable limit found",
+				zap.Int("limits_count", len(fullMethod.Limits)),
+				zap.Any("context_params", sample.Sample.ContextParams))
+		}
 		isCompliant := true
 		var deviationMsg string
 		var appliedLimitID *string
@@ -434,7 +439,7 @@ func (s *ProtocolService) createProtocolLegacy(
 				params[inp.ParamKey] = val
 				inputDataMap[inp.ParamKey] = val
 			}
-			calculatedValue, err = s.calculateFormula(method.FormulaExpr, params)
+			calculatedValue, err = calculateFormula(method.FormulaExpr, params)
 			if err != nil {
 				methodLog.Error("formula calculation failed", zap.Error(err))
 				return models.Protocol{}, fmt.Errorf("ошибка расчета формулы '%s': %w", method.Name, err)
@@ -496,31 +501,21 @@ func (s *ProtocolService) createProtocolLegacy(
 }
 
 // findMatchingLimit - поиск лимита в памяти с подробным логированием
-func (s *ProtocolService) findMatchingLimit(
+// findMatchingLimit — чистая функция, без логирования и без receiver.
+func findMatchingLimit(
 	limits []models.NormativeLimit,
 	conditionsMap map[string][]models.LimitCondition,
 	contextParams map[string]string,
 ) models.NormativeLimit {
 	var defaultLimit *models.NormativeLimit
 
-	s.log.Debug("findMatchingLimit: starting search",
-		zap.Int("limits_count", len(limits)),
-		zap.Any("context_params", contextParams))
-
 	for i := range limits {
 		limit := limits[i]
 		conds := conditionsMap[limit.ID]
 
-		s.log.Debug("findMatchingLimit: checking limit",
-			zap.String("limit_id", limit.ID),
-			zap.String("limit_type", limit.LimitType),
-			zap.Int("conditions_count", len(conds)))
-
 		if len(conds) == 0 {
 			if defaultLimit == nil {
-				defaultLimit = &limit
-				s.log.Debug("findMatchingLimit: set as default limit",
-					zap.String("limit_id", limit.ID))
+				defaultLimit = &limits[i]
 			}
 			continue
 		}
@@ -528,65 +523,36 @@ func (s *ProtocolService) findMatchingLimit(
 		match := true
 		for _, cond := range conds {
 			actualVal, exists := contextParams[cond.DimensionKey]
-
-			s.log.Debug("findMatchingLimit: checking condition",
-				zap.String("limit_id", limit.ID),
-				zap.String("dimension_key", cond.DimensionKey),
-				zap.String("operator", cond.ConditionOperator),
-				zap.String("expected_value", cond.ExpectedValue),
-				zap.Bool("exists_in_context", exists),
-				zap.String("actual_value", actualVal))
-
 			if !exists {
 				match = false
-				s.log.Debug("findMatchingLimit: dimension key not found in context",
-					zap.String("dimension_key", cond.DimensionKey))
 				break
 			}
-
 			switch cond.ConditionOperator {
 			case "=":
 				if actualVal != cond.ExpectedValue {
 					match = false
-					s.log.Debug("findMatchingLimit: equality check failed",
-						zap.String("expected", cond.ExpectedValue),
-						zap.String("actual", actualVal))
 				}
 			case "!=":
 				if actualVal == cond.ExpectedValue {
 					match = false
-					s.log.Debug("findMatchingLimit: inequality check failed",
-						zap.String("expected", cond.ExpectedValue),
-						zap.String("actual", actualVal))
 				}
 			case "IN":
 				if !containsValue(cond.ExpectedValue, actualVal) {
 					match = false
-					s.log.Debug("findMatchingLimit: IN check failed",
-						zap.String("expected_csv", cond.ExpectedValue),
-						zap.String("actual", actualVal))
 				}
 			}
 			if !match {
 				break
 			}
 		}
-
 		if match {
-			s.log.Debug("findMatchingLimit: limit matched",
-				zap.String("limit_id", limit.ID))
 			return limit
 		}
 	}
 
 	if defaultLimit != nil {
-		s.log.Debug("findMatchingLimit: returning default limit",
-			zap.String("limit_id", defaultLimit.ID))
 		return *defaultLimit
 	}
-
-	s.log.Warn("findMatchingLimit: no limit found for any conditions",
-		zap.Int("limits_checked", len(limits)))
 	return models.NormativeLimit{}
 }
 
@@ -650,24 +616,12 @@ func (s *ProtocolService) processResults(ctx context.Context, inputResults []mod
 		firstMethod, getErr := s.standardRepo.GetTestMethod(ctx, firstMethodID)
 		if getErr == nil {
 			standardID := firstMethod.StandardID
-			methodsByStandard, listErr := s.standardRepo.GetMethodsByStandardID(ctx, standardID)
-			if listErr == nil {
-				for _, m := range methodsByStandard {
-					// Загружаем полные данные метода
-					inputs, inpErr := s.standardRepo.GetMethodInputs(ctx, m.ID)
-					limits, limErr := s.standardRepo.GetMethodLimits(ctx, m.ID)
-					conditions, condErr := s.standardRepo.GetLimitConditionsForMethod(ctx, m.ID)
-
-					full := models.TestMethodFull{
-						Method:          m,
-						Inputs:          inputs,
-						Limits:          limits,
-						LimitConditions: conditions,
-					}
-					if inpErr == nil && limErr == nil && condErr == nil {
-						methodsCache[m.ID] = full
-					}
-				}
+			methodsC, listErr := s.standardRepo.GetMethodsFullByStandardID(ctx, standardID)
+			if listErr != nil {
+				log.Warn("failed to preload methods cache", zap.Error(listErr))
+				methodsCache = make(map[string]models.TestMethodFull)
+			} else {
+				methodsCache = methodsC
 				log.Debug("methods cache populated", zap.Int("methods_cached", len(methodsCache)))
 			}
 		}
@@ -736,7 +690,7 @@ func (s *ProtocolService) processResults(ctx context.Context, inputResults []mod
 				inputDataMap[inp.ParamKey] = val
 			}
 
-			calcVal, err := s.calculateFormula(method.FormulaExpr, params)
+			calcVal, err := calculateFormula(method.FormulaExpr, params)
 			if err != nil {
 				methodLog.Error("formula calculation failed", zap.Error(err), zap.String("formula", method.FormulaExpr))
 				return nil, fmt.Errorf("ошибка расчета формулы '%s': %w", method.Name, err)
@@ -752,7 +706,7 @@ func (s *ProtocolService) processResults(ctx context.Context, inputResults []mod
 		}
 
 		// --- ВАЛИДАЦИЯ ЛИМИТОВ ---
-		applicableLimit := s.findMatchingLimit(fullMethod.Limits, fullMethod.LimitConditions, sample.ContextParams)
+		applicableLimit := findMatchingLimit(fullMethod.Limits, fullMethod.LimitConditions, sample.ContextParams)
 		isCompliant := true
 		var deviationMsg string
 		var appliedLimitID *string
@@ -808,7 +762,6 @@ func (s *ProtocolService) processResults(ctx context.Context, inputResults []mod
 }
 
 // saveProtocol - сохранение протокола с транзакцией
-// saveProtocol - сохранение протокола с транзакцией
 func (s *ProtocolService) saveProtocol(
 	ctx context.Context,
 	protocol models.Protocol,
@@ -824,23 +777,7 @@ func (s *ProtocolService) saveProtocol(
 		zap.Int("sieve_count", len(sample.SieveAnalyses)),
 		zap.Int("mix_count", len(sample.MixComponents)),
 	)
-	log.Debug("serializing and saving protocol")
-
-	rawJSON, err := sample.Sample.ToJSON()
-	if err != nil {
-		log.Error("failed to marshal sample context", zap.Error(err))
-		return models.Protocol{}, fmt.Errorf("failed to marshal context: %w", err)
-	}
-	sample.Sample.RawContext = rawJSON
-
-	for i := range results {
-		rawInputs, err := results[i].InputsToJSON()
-		if err != nil {
-			log.Error("failed to marshal result inputs", zap.Error(err), zap.Int("result_index", i))
-			return models.Protocol{}, fmt.Errorf("failed to marshal inputs: %w", err)
-		}
-		results[i].RawInputData = rawInputs
-	}
+	log.Debug("saving protocol with sample in transaction")
 
 	if err := s.protocolRepo.CreateWithSample(ctx, sample, protocol, results); err != nil {
 		log.Error("failed to create protocol with sample in transaction", zap.Error(err))
@@ -1064,11 +1001,16 @@ func (s *ProtocolService) GetGroupSummary(ctx context.Context, groupID string) (
 		zap.Int("total_tests", totalTests),
 		zap.Float64("compliant_rate", rate))
 
+	uniqueSamples := make(map[string]struct{}, len(protocols))
+	for _, p := range protocols {
+		uniqueSamples[p.SampleID] = struct{}{}
+	}
+
 	return models.GroupSummary{
 		GroupID:       group.ID,
 		GroupName:     group.Name,
 		MaterialID:    group.MaterialID,
-		TotalSamples:  len(protocols),
+		TotalSamples:  len(uniqueSamples),
 		CompliantRate: rate,
 		Results:       summaries,
 	}, nil
@@ -1080,25 +1022,27 @@ func (s *ProtocolService) generateProtocolNumber(ctx context.Context, protocolID
 	if err != nil {
 		return "", err
 	}
+
 	code := mat.Code
+	if code == "" {
+		code = mat.ID
+	}
 	if len(code) > 8 {
 		code = code[:8]
-	} else {
 	}
 
 	if len(sampleID) > 8 {
-		sampleID = code[:8]
+		sampleID = sampleID[:8]
 	}
-
 	if len(protocolID) > 8 {
-		protocolID = code[:8]
+		protocolID = protocolID[:8]
 	}
 
-	isGroup := ""
+	prefix := ""
 	if groupID != "" {
-		isGroup = "G"
+		prefix = "G"
 	}
-	return fmt.Sprintf("%s%s-%s-%s-%s", isGroup, code, sampleID, protocolID, createdAt.Format("20060102")), nil
+	return fmt.Sprintf("%s%s-%s-%s-%s", prefix, code, sampleID, protocolID, createdAt.Format("20060102")), nil
 }
 
 // UpdateProtocol - обновление черновика

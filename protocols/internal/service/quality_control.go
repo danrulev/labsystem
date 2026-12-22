@@ -73,7 +73,7 @@ func (s *QualityControlService) GetAuditLogByID(ctx context.Context, id int64) (
 }
 
 // LogProtocolAction логирует действие с протоколом
-func (s *QualityControlService) LogProtocolAction(ctx context.Context, userID int64, userName string, action models.ActionType, protocolID int64, oldValues, newValues interface{}, ipAddress, userAgent string) error {
+func (s *QualityControlService) LogProtocolAction(ctx context.Context, userID string, userName string, action models.ActionType, protocolID string, oldValues, newValues interface{}, ipAddress, userAgent string) error {
 	audit := &models.AuditLog{
 		UserID:       userID,
 		UserName:     userName,
@@ -111,39 +111,30 @@ func (s *QualityControlService) LogProtocolAction(ctx context.Context, userID in
 
 // CreateProtocolVersion создает новую версию протокола
 func (s *QualityControlService) CreateProtocolVersion(ctx context.Context, createReq *models.ProtocolVersionCreate) (*models.ProtocolVersion, error) {
-	// Валидация
-	if createReq.ProtocolID <= 0 {
+	if createReq.ProtocolID == "" {
 		return nil, fmt.Errorf("invalid protocol_id")
 	}
-	if createReq.ChangedBy <= 0 {
+	if createReq.ChangedBy == "" {
 		return nil, fmt.Errorf("invalid changed_by")
 	}
 	if len(createReq.ContentJSON) == 0 {
 		return nil, fmt.Errorf("content_json is required")
 	}
 
-	// Проверяем, существует ли протокол (опционально, можно убрать если не критично)
-	// protocol, err := s.protocolRepo.GetByID(ctx, strconv.FormatInt(createReq.ProtocolID, 10))
-	// if err != nil {
-	// 	return nil, fmt.Errorf("get protocol: %w", err)
-	// }
-
-	// Создаем версию
 	version, err := s.versionRepo.Create(ctx, createReq)
 	if err != nil {
 		return nil, err
 	}
 
-	// Логируем создание версии
 	_ = s.LogProtocolAction(ctx, createReq.ChangedBy, createReq.ChangedByName, models.ActionUpdate, createReq.ProtocolID, nil, map[string]interface{}{
 		"version_number": version.VersionNumber,
 		"comment":        createReq.Comment,
 	}, "", "")
 
 	s.log.Info("protocol version created",
-		zap.Int64("protocol_id", createReq.ProtocolID),
+		zap.String("protocol_id", createReq.ProtocolID),
 		zap.Int("version_number", version.VersionNumber),
-		zap.Int64("changed_by", createReq.ChangedBy))
+		zap.String("changed_by", createReq.ChangedBy))
 
 	return version, nil
 }
@@ -203,7 +194,7 @@ func (s *QualityControlService) GetProtocolVersionPDF(ctx context.Context, versi
 }
 
 // DeleteProtocolVersion удаляет версию протокола (не текущую)
-func (s *QualityControlService) DeleteProtocolVersion(ctx context.Context, versionID int64, deletedBy int64) error {
+func (s *QualityControlService) DeleteProtocolVersion(ctx context.Context, versionID int64, deletedBy string) error {
 	if versionID <= 0 {
 		return fmt.Errorf("invalid version_id")
 	}
@@ -232,7 +223,7 @@ func (s *QualityControlService) DeleteProtocolVersion(ctx context.Context, versi
 
 	s.log.Info("protocol version deleted",
 		zap.Int64("version_id", versionID),
-		zap.Int64("protocol_id", version.ProtocolID))
+		zap.String("protocol_id", version.ProtocolID))
 
 	return nil
 }

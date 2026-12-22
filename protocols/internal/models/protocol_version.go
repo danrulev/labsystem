@@ -7,11 +7,11 @@ import (
 // ProtocolVersion версия протокола испытаний
 type ProtocolVersion struct {
 	ID              int64     `json:"id" db:"id"`
-	ProtocolID      int64     `json:"protocol_id" db:"protocol_id"`
+	ProtocolID      string    `json:"protocol_id" db:"protocol_id"`
 	VersionNumber   int       `json:"version_number" db:"version_number"`       // 1, 2, 3...
 	ContentSnapshot []byte    `json:"content_snapshot" db:"content_snapshot"`   // JSONB полное состояние протокола
 	PDFSnapshot     []byte    `json:"pdf_snapshot,omitempty" db:"pdf_snapshot"` // Бинарный PDF срез
-	ChangedBy       int64     `json:"changed_by" db:"changed_by"`
+	ChangedBy       string    `json:"changed_by" db:"changed_by"`
 	ChangedByName   string    `json:"changed_by_name,omitempty" db:"changed_by_name"`
 	ChangedAt       time.Time `json:"changed_at" db:"changed_at"`
 	Comment         string    `json:"comment,omitempty" db:"comment"` // Причина изменений
@@ -20,22 +20,22 @@ type ProtocolVersion struct {
 
 // ProtocolVersionCreate запрос на создание версии
 type ProtocolVersionCreate struct {
-	ProtocolID    int64  `json:"protocol_id" validate:"required"`
+	ProtocolID    string `json:"protocol_id" validate:"required"`
 	Comment       string `json:"comment"`
 	ContentJSON   []byte `json:"content_json" validate:"required"` // Текущее состояние протокола
 	PDFFile       []byte `json:"pdf_file,omitempty"`               // Опционально PDF
-	ChangedBy     int64  `json:"changed_by" validate:"required"`
+	ChangedBy     string `json:"changed_by" validate:"required"`
 	ChangedByName string `json:"changed_by_name"`
 }
 
 // ProtocolVersionResponse ответ с версией
 type ProtocolVersionResponse struct {
 	ID              int64       `json:"id"`
-	ProtocolID      int64       `json:"protocol_id"`
+	ProtocolID      string      `json:"protocol_id"`
 	VersionNumber   int         `json:"version_number"`
 	ContentSnapshot interface{} `json:"content_snapshot"` // Распарсенный JSON
 	PDFAvailable    bool        `json:"pdf_available"`
-	ChangedBy       int64       `json:"changed_by"`
+	ChangedBy       string      `json:"changed_by"`
 	ChangedByName   string      `json:"changed_by_name"`
 	ChangedAt       time.Time   `json:"changed_at"`
 	Comment         string      `json:"comment"`

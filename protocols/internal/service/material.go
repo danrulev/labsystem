@@ -42,7 +42,7 @@ func (s *MaterialService) Create(ctx context.Context, req models.CreateMaterialR
 		IsActive:    true,
 	}
 
-	m, err := s.repo.Create(ctx, req)
+	m, err := s.repo.Create(ctx, mat)
 	if err != nil {
 		log.Error("failed to create material in repo", zap.Error(err))
 		return models.Material{}, err

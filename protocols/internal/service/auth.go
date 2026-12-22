@@ -45,7 +45,11 @@ func (s *AuthService) SignUp(ctx context.Context, req models.CreateUserRequest) 
 		zap.String("email", req.Email),
 		zap.String("role", req.Role),
 	)
-	if existing, _ := s.user.GetByEmail(ctx, req.Email); existing != nil {
+	existing, err := s.user.GetByEmail(ctx, req.Email)
+	if err != nil {
+		return "", err
+	}
+	if existing != nil {
 		return "", fmt.Errorf("пользователь с таким email уже существует")
 	}
 
@@ -59,8 +63,8 @@ func (s *AuthService) SignUp(ctx context.Context, req models.CreateUserRequest) 
 
 	user := models.User{
 		ID:       uuid.New().String(),
-		Email:    req.Email,
 		Name:     req.Name,
+		Email:    req.Email,
 		Password: hash,
 		Role:     req.Role,
 	}
@@ -84,13 +88,17 @@ func (s *AuthService) SignIn(ctx context.Context, req models.SignInRequest) (mod
 
 	userID, hashedPassword, role, err := s.user.Credential(ctx, req.Email)
 	if err != nil {
+		if errors.Is(err, models.ErrNotFound) {
+			log.Warn("sign in attempt with unknown email", zap.String("email", req.Email))
+			return models.TokenResponse{}, fmt.Errorf("invalid credentials")
+		}
 		log.Error("error fetching user credentials", zap.Error(err))
 		return models.TokenResponse{}, err
 	}
 
 	if err := s.hasher.ComparePassword(hashedPassword, req.Password); err != nil {
 		log.Error("invalid password", zap.Error(err))
-		return models.TokenResponse{}, err
+		return models.TokenResponse{}, fmt.Errorf("invalid credentials")
 	}
 
 	token, err := s.generateAndSaveTokens(ctx, userID, role)
@@ -233,21 +241,24 @@ func (a *AuthService) RefreshToken(ctx context.Context, tokenID string) (models.
 		return models.TokenResponse{}, fmt.Errorf("token expired")
 	}
 
-	if err := a.token.Delete(ctx, tokenID); err != nil {
-		log.Error("failed to delete old refresh token", zap.String("token_id", tokenID), zap.Error(err))
+	user, err := a.user.GetByID(ctx, tokenDB.UserID)
+	if err != nil {
 		return models.TokenResponse{}, err
 	}
 
-	user, err := a.user.GetByID(ctx, tokenDB.UserID)
-	if err != nil {
-		log.Error("failed to get user for refresh", zap.String("user_id", tokenDB.UserID), zap.Error(err))
-		return models.TokenResponse{}, err
+	if user.ID != tokenDB.UserID {
+		log.Error("token user_id mismatch", zap.String("token_user_id", tokenDB.UserID), zap.String("user_id", user.ID))
+		return models.TokenResponse{}, fmt.Errorf("invalid token")
 	}
 
 	token, err := a.generateAndSaveTokens(ctx, tokenDB.UserID, user.Role)
 	if err != nil {
 		log.Error("failed to generate new tokens during refresh", zap.String("user_id", tokenDB.UserID), zap.Error(err))
 		return models.TokenResponse{}, err
+	}
+
+	if err := a.token.Delete(ctx, tokenID); err != nil {
+		log.Warn("failed to delete old refresh token after rotation", zap.Error(err))
 	}
 
 	log.Info("token refreshed successfully", zap.String("user_id", tokenDB.UserID))

@@ -20,11 +20,11 @@ const (
 // AuditLog запись о действии пользователя
 type AuditLog struct {
 	ID           int64      `json:"id" db:"id"`
-	UserID       int64      `json:"user_id" db:"user_id"`
+	UserID       string     `json:"user_id" db:"user_id"`
 	UserName     string     `json:"user_name,omitempty" db:"user_name"` // Денормализация для истории
 	Action       ActionType `json:"action" db:"action"`
 	ResourceType string     `json:"resource_type" db:"resource_type"` // e.g., "protocol", "order", "sample"
-	ResourceID   int64      `json:"resource_id" db:"resource_id"`
+	ResourceID   string     `json:"resource_id" db:"resource_id"`
 	OldValues    []byte     `json:"old_values,omitempty" db:"old_values"` // JSONB
 	NewValues    []byte     `json:"new_values,omitempty" db:"new_values"` // JSONB
 	IPAddress    string     `json:"ip_address,omitempty" db:"ip_address"`

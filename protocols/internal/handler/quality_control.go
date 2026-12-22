@@ -206,8 +206,8 @@ func (h *QualityControlHandler) getProtocolVersionPDF(c *gin.Context) {
 
 // createProtocolVersion POST /api/v1/quality/protocols/:protocol_id/versions
 func (h *QualityControlHandler) createProtocolVersion(c *gin.Context) {
-	protocolID, err := strconv.ParseInt(c.Param("protocol_id"), 10, 64)
-	if err != nil {
+	protocolID := c.Param("protocol_id")
+	if protocolID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid protocol_id"})
 		return
 	}
@@ -224,7 +224,7 @@ func (h *QualityControlHandler) createProtocolVersion(c *gin.Context) {
 	userID, _ := c.Get("user_id")
 	userName, _ := c.Get("user_name")
 
-	if id, ok := userID.(int64); ok {
+	if id, ok := userID.(string); ok {
 		req.ChangedBy = id
 	}
 	if name, ok := userName.(string); ok {
@@ -250,7 +250,7 @@ func (h *QualityControlHandler) deleteProtocolVersion(c *gin.Context) {
 	}
 
 	userID, _ := c.Get("user_id")
-	deletedBy, _ := userID.(int64)
+	deletedBy, _ := userID.(string)
 
 	err = h.service.DeleteProtocolVersion(c.Request.Context(), id, deletedBy)
 	if err != nil {
