@@ -133,7 +133,10 @@ func (r *SampleRepo) GetList(ctx context.Context, filter models.SampleListFilter
 		if standardCode.Valid {
 			s.StandardCode = standardCode.String
 		}
-		_ = s.FromJSON(rawJSON)
+
+		if err := s.FromJSON(rawJSON); err != nil || s.ContextParams == nil {
+			s.ContextParams = map[string]string{}
+		}
 
 		out = append(out, s)
 	}
@@ -146,7 +149,7 @@ func (r *SampleRepo) GetList(ctx context.Context, filter models.SampleListFilter
 // CreateWithChildren — атомарно создаёт пробу + ситовой анализ + состав смеси.
 func (r *SampleRepo) Create(ctx context.Context, full models.SampleFull) error {
 	log := logQuery(
-		ctx, r.log, "INSERT (TX)", "samples + sieve_analyses + mix_components",
+		ctx, r.log, "SampleRepo", "INSERT (TX)", "samples + sieve_analyses + mix_components",
 		zap.String("sample_id", full.Sample.ID),
 		zap.Int("sieve_count", len(full.SieveAnalyses)),
 		zap.Int("mix_count", len(full.MixComponents)),
@@ -224,7 +227,7 @@ func (r *SampleRepo) Create(ctx context.Context, full models.SampleFull) error {
 // ============================================================================
 
 func (r *SampleRepo) GetByID(ctx context.Context, id string) (models.Sample, error) {
-	log := logQuery(ctx, r.log, "SELECT", "samples", zap.String("sample_id", id))
+	log := logQuery(ctx, r.log, "SampleRepo", "SELECT", "samples", zap.String("sample_id", id))
 	log.Debug("fetching sample by ID")
 
 	s := models.Sample{}
@@ -243,7 +246,7 @@ func (r *SampleRepo) GetByID(ctx context.Context, id string) (models.Sample, err
 		&createdAt, &updatedAt)
 
 	if err == sql.ErrNoRows {
-		return models.Sample{}, nil
+		return models.Sample{}, models.ErrNotFound
 	}
 	if err != nil {
 		return models.Sample{}, err
@@ -305,7 +308,7 @@ func (r *SampleRepo) GetByID(ctx context.Context, id string) (models.Sample, err
 }
 
 func (r *SampleRepo) GetByGroupID(ctx context.Context, groupID string) ([]models.Sample, error) {
-	log := logQuery(ctx, r.log, "SELECT", "samples", zap.String("group_id", groupID))
+	log := logQuery(ctx, r.log, "SampleRepo", "SELECT", "samples", zap.String("group_id", groupID))
 	log.Debug("fetching samples for group")
 
 	rows, err := r.db.QueryContext(ctx,
@@ -398,7 +401,7 @@ func (r *SampleRepo) GetByGroupID(ctx context.Context, groupID string) ([]models
 }
 
 func (r *SampleRepo) GetListByGroup(ctx context.Context, groupID string) ([]models.Sample, error) {
-	log := logQuery(ctx, r.log, "SELECT", "samples", zap.String("group_id", groupID))
+	log := logQuery(ctx, r.log, "SampleRepo", "SELECT", "samples", zap.String("group_id", groupID))
 	log.Debug("fetching samples for group")
 
 	rows, err := r.db.QueryContext(ctx,
@@ -523,7 +526,7 @@ func (r *SampleRepo) GetFull(ctx context.Context, id string) (models.SampleFull,
 // Update обновляет скалярные поля пробы + атомарно заменяет коллекции (если != nil).
 func (r *SampleRepo) Update(ctx context.Context, full models.SampleFull) error {
 	log := logQuery(
-		ctx, r.log, "UPDATE (TX)", "samples + sieve_analyses + mix_components",
+		ctx, r.log, "SampleRepo", "UPDATE (TX)", "samples + sieve_analyses + mix_components",
 		zap.String("sample_id", full.Sample.ID),
 		zap.Int("sieve_cnt", len(full.SieveAnalyses)),
 		zap.Int("mix_cnt", len(full.MixComponents)),
@@ -630,7 +633,7 @@ func (r *SampleRepo) Update(ctx context.Context, full models.SampleFull) error {
 // ============================================================================
 
 func (r *SampleRepo) Delete(ctx context.Context, id string) error {
-	log := logQuery(ctx, r.log, "DELETE", "samples", zap.String("sample_id", id))
+	log := logQuery(ctx, r.log, "SampleRepo", "DELETE", "samples", zap.String("sample_id", id))
 	log.Debug("deleting sample")
 
 	result, err := r.db.ExecContext(ctx, `DELETE FROM samples WHERE id = ?`, id)

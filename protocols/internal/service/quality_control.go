@@ -2,10 +2,11 @@ package service
 
 import (
 	"context"
-	"desktop_lab/internal/models"
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"desktop_lab/internal/models"
 
 	"go.uber.org/zap"
 )
@@ -148,11 +149,7 @@ func (s *QualityControlService) CreateProtocolVersion(ctx context.Context, creat
 }
 
 // GetProtocolVersions получает все версии протокола
-func (s *QualityControlService) GetProtocolVersions(ctx context.Context, protocolID int64) ([]*models.ProtocolVersion, error) {
-	if protocolID <= 0 {
-		return nil, fmt.Errorf("invalid protocol_id")
-	}
-
+func (s *QualityControlService) GetProtocolVersions(ctx context.Context, protocolID string) ([]*models.ProtocolVersion, error) {
 	return s.versionRepo.ListByProtocolID(ctx, protocolID)
 }
 
@@ -166,18 +163,14 @@ func (s *QualityControlService) GetProtocolVersionByID(ctx context.Context, vers
 }
 
 // GetCurrentProtocolVersion получает текущую версию протокола
-func (s *QualityControlService) GetCurrentProtocolVersion(ctx context.Context, protocolID int64) (*models.ProtocolVersion, error) {
-	if protocolID <= 0 {
-		return nil, fmt.Errorf("invalid protocol_id")
-	}
-
+func (s *QualityControlService) GetCurrentProtocolVersion(ctx context.Context, protocolID string) (*models.ProtocolVersion, error) {
 	return s.versionRepo.GetCurrentVersion(ctx, protocolID)
 }
 
 // GetProtocolVersionByNumber получает версию протокола по номеру
-func (s *QualityControlService) GetProtocolVersionByNumber(ctx context.Context, protocolID int64, versionNumber int) (*models.ProtocolVersion, error) {
-	if protocolID <= 0 || versionNumber <= 0 {
-		return nil, fmt.Errorf("invalid protocol_id or version_number")
+func (s *QualityControlService) GetProtocolVersionByNumber(ctx context.Context, protocolID string, versionNumber int) (*models.ProtocolVersion, error) {
+	if versionNumber <= 0 {
+		return nil, fmt.Errorf("invalid version_number")
 	}
 
 	return s.versionRepo.GetByVersionNumber(ctx, protocolID, versionNumber)
@@ -251,10 +244,10 @@ func (s *QualityControlService) DeleteProtocolVersion(ctx context.Context, versi
 // CreateProtocolTemplate создает новый шаблон протокола
 func (s *QualityControlService) CreateProtocolTemplate(ctx context.Context, createReq *models.ProtocolTemplateCreate) (*models.ProtocolTemplate, error) {
 	// Валидация
-	if createReq.OrganizationID <= 0 {
+	if createReq.OrganizationID == "" {
 		return nil, fmt.Errorf("invalid organization_id")
 	}
-	if createReq.TestMethodID <= 0 {
+	if createReq.TestMethodID == "" {
 		return nil, fmt.Errorf("invalid test_method_id")
 	}
 	if createReq.Name == "" {
@@ -263,7 +256,7 @@ func (s *QualityControlService) CreateProtocolTemplate(ctx context.Context, crea
 	if createReq.TemplateHTML == "" {
 		return nil, fmt.Errorf("template_html is required")
 	}
-	if createReq.CreatedBy <= 0 {
+	if createReq.CreatedBy == "" {
 		return nil, fmt.Errorf("invalid created_by")
 	}
 
@@ -283,8 +276,8 @@ func (s *QualityControlService) CreateProtocolTemplate(ctx context.Context, crea
 
 	s.log.Info("protocol template created",
 		zap.Int64("template_id", template.ID),
-		zap.Int64("organization_id", createReq.OrganizationID),
-		zap.Int64("test_method_id", createReq.TestMethodID))
+		zap.String("organization_id", createReq.OrganizationID),
+		zap.String("test_method_id", createReq.TestMethodID))
 
 	return template, nil
 }
@@ -342,20 +335,12 @@ func (s *QualityControlService) GetProtocolTemplatesByOrganization(ctx context.C
 }
 
 // GetProtocolTemplatesByTestMethod получает шаблоны для метода испытаний
-func (s *QualityControlService) GetProtocolTemplatesByTestMethod(ctx context.Context, testMethodID int64, activeOnly bool) ([]*models.ProtocolTemplate, error) {
-	if testMethodID <= 0 {
-		return nil, fmt.Errorf("invalid test_method_id")
-	}
-
+func (s *QualityControlService) GetProtocolTemplatesByTestMethod(ctx context.Context, testMethodID string, activeOnly bool) ([]*models.ProtocolTemplate, error) {
 	return s.templateRepo.ListByTestMethod(ctx, testMethodID, activeOnly)
 }
 
 // GetActiveProtocolTemplate получает активный шаблон для организации и метода
-func (s *QualityControlService) GetActiveProtocolTemplate(ctx context.Context, orgID, testMethodID int64) (*models.ProtocolTemplate, error) {
-	if orgID <= 0 || testMethodID <= 0 {
-		return nil, fmt.Errorf("invalid organization_id or test_method_id")
-	}
-
+func (s *QualityControlService) GetActiveProtocolTemplate(ctx context.Context, orgID, testMethodID string) (*models.ProtocolTemplate, error) {
 	return s.templateRepo.GetActiveByOrgAndMethod(ctx, orgID, testMethodID)
 }
 

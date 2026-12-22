@@ -2,6 +2,7 @@ package mysql_repo
 
 import (
 	"context"
+	"strings"
 
 	contextkeys "desktop_lab/internal/contextKey"
 
@@ -40,9 +41,9 @@ func NewRepository(db *sqlx.DB, log *zap.Logger) *Repository {
 	}
 }
 
-func logQuery(ctx context.Context, log *zap.Logger, operation, table string, fields ...zap.Field) *zap.Logger {
+func logQuery(ctx context.Context, log *zap.Logger, repo, operation, table string, fields ...zap.Field) *zap.Logger {
 	return contextkeys.LoggerWith(ctx, log, append([]zap.Field{
-		zap.String("repo", "DimensionRepo"),
+		zap.String("repo", repo),
 		zap.String("operation", operation),
 		zap.String("table", table),
 	}, fields...)...)
@@ -55,13 +56,7 @@ func boolToInt(b bool) int {
 	return 0
 }
 
-func joinStrings(strs []string, sep string) string {
-	if len(strs) == 0 {
-		return ""
-	}
-	result := strs[0]
-	for i := 1; i < len(strs); i++ {
-		result += sep + strs[i]
-	}
-	return result
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
 }

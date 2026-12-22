@@ -23,7 +23,7 @@ func NewUserRepo(db *sqlx.DB, log *zap.Logger) *UserRepo {
 }
 
 func (r *UserRepo) Create(ctx context.Context, user models.User) error {
-	log := logQuery(ctx, r.log, "INSERT", "users",
+	log := logQuery(ctx, r.log, "UserRepo", "INSERT", "users",
 		zap.String("id", user.ID), zap.String("name", user.Name),
 		zap.String("email", user.Email), zap.String("role", user.Role))
 	log.Info("starting creating user")
@@ -42,7 +42,7 @@ func (r *UserRepo) Create(ctx context.Context, user models.User) error {
 }
 
 func (r *UserRepo) GetByID(ctx context.Context, id string) (models.User, error) {
-	log := logQuery(ctx, r.log, "SELECT", "users", zap.String("id", id))
+	log := logQuery(ctx, r.log, "UserRepo", "SELECT", "users", zap.String("id", id))
 	log.Debug("fetching user by ID")
 
 	var user models.User
@@ -118,7 +118,7 @@ func (r *UserRepo) GetByName(ctx context.Context, name string) (*models.User, er
 	).StructScan(&user)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("get user by name: user not found")
+			return nil, models.ErrNotFound
 		}
 		return nil, fmt.Errorf("get user by name: %w", err)
 	}
@@ -127,7 +127,7 @@ func (r *UserRepo) GetByName(ctx context.Context, name string) (*models.User, er
 }
 
 func (r *UserRepo) Credential(ctx context.Context, email string) (string, string, string, error) {
-	log := logQuery(ctx, r.log, "SELECT", "users", zap.String("email", email))
+	log := logQuery(ctx, r.log, "UserRepo", "SELECT", "users", zap.String("email", email))
 	log.Debug("fetching user credentials")
 
 	var id, password, role string
@@ -137,7 +137,7 @@ func (r *UserRepo) Credential(ctx context.Context, email string) (string, string
 	).Scan(&id, &password, &role)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return "", "", "", fmt.Errorf("user not found")
+			return "", "", "", models.ErrNotFound
 		}
 		return "", "", "", err
 	}
@@ -147,7 +147,7 @@ func (r *UserRepo) Credential(ctx context.Context, email string) (string, string
 }
 
 func (r *UserRepo) List(ctx context.Context, filter models.UserListFilter) ([]models.User, int64, error) {
-	log := logQuery(ctx, r.log, "SELECT", "users", zap.Int64("limit", filter.Limit), zap.Int64("offset", filter.Offset))
+	log := logQuery(ctx, r.log, "UserRepo", "SELECT", "users", zap.Int64("limit", filter.Limit), zap.Int64("offset", filter.Offset))
 	log.Debug("fetching paginated users list")
 
 	if filter.Limit <= 0 || filter.Limit > 1000 {
@@ -162,11 +162,11 @@ func (r *UserRepo) List(ctx context.Context, filter models.UserListFilter) ([]mo
 
 	if filter.Name != nil && *filter.Name != "" {
 		filterFields = append(filterFields, "name LIKE ?")
-		filterArgs = append(filterArgs, "%"+*filter.Name+"%")
+		filterArgs = append(filterArgs, "%"+escapeLike(*filter.Name)+"%")
 	}
 	if filter.Email != nil && *filter.Email != "" {
 		filterFields = append(filterFields, "email LIKE ?")
-		filterArgs = append(filterArgs, "%"+*filter.Email+"%")
+		filterArgs = append(filterArgs, "%"+escapeLike(*filter.Email)+"%")
 	}
 	if filter.Role != nil && *filter.Role != "" {
 		filterFields = append(filterFields, "role = ?")
@@ -234,7 +234,7 @@ func (r *UserRepo) List(ctx context.Context, filter models.UserListFilter) ([]mo
 }
 
 func (r *UserRepo) Update(ctx context.Context, id string, user models.UpdateUserRequest) (models.User, error) {
-	log := logQuery(ctx, r.log, "UPDATE", "users", zap.String("id", id))
+	log := logQuery(ctx, r.log, "UserRepo", "UPDATE", "users", zap.String("id", id))
 	log.Debug("updating user")
 
 	var (
@@ -283,7 +283,7 @@ func (r *UserRepo) Update(ctx context.Context, id string, user models.UpdateUser
 }
 
 func (r *UserRepo) UpdateRole(ctx context.Context, id, role string) error {
-	log := logQuery(ctx, r.log, "UPDATE", "users", zap.String("id", id), zap.String("role", role))
+	log := logQuery(ctx, r.log, "UserRepo", "UPDATE", "users", zap.String("id", id), zap.String("role", role))
 	log.Debug("updating user role")
 
 	_, err := r.db.ExecContext(
@@ -299,7 +299,7 @@ func (r *UserRepo) UpdateRole(ctx context.Context, id, role string) error {
 }
 
 func (r *UserRepo) Delete(ctx context.Context, id string) error {
-	log := logQuery(ctx, r.log, "DELETE", "users", zap.String("id", id))
+	log := logQuery(ctx, r.log, "UserRepo", "DELETE", "users", zap.String("id", id))
 	log.Debug("deleting user")
 
 	// ИСПРАВЛЕНО: Синтаксис MySQL (NOW()) вместо SQLite (datetime('now')), убрана лишняя скобка
@@ -313,7 +313,7 @@ func (r *UserRepo) Delete(ctx context.Context, id string) error {
 }
 
 func (r *UserRepo) ListActive(ctx context.Context) ([]models.User, error) {
-	log := logQuery(ctx, r.log, "SELECT", "users")
+	log := logQuery(ctx, r.log, "UserRepo", "SELECT", "users")
 	log.Debug("fetching active users list")
 
 	rows, err := r.db.QueryContext(

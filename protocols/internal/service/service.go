@@ -118,9 +118,9 @@ type AuditRepo interface {
 type ProtocolVersionRepo interface {
 	Create(ctx context.Context, version *models.ProtocolVersionCreate) (*models.ProtocolVersion, error)
 	GetByID(ctx context.Context, id int64) (*models.ProtocolVersion, error)
-	ListByProtocolID(ctx context.Context, protocolID int64) ([]*models.ProtocolVersion, error)
-	GetCurrentVersion(ctx context.Context, protocolID int64) (*models.ProtocolVersion, error)
-	GetByVersionNumber(ctx context.Context, protocolID int64, versionNumber int) (*models.ProtocolVersion, error)
+	ListByProtocolID(ctx context.Context, protocolID string) ([]*models.ProtocolVersion, error)
+	GetCurrentVersion(ctx context.Context, protocolID string) (*models.ProtocolVersion, error)
+	GetByVersionNumber(ctx context.Context, protocolID string, versionNumber int) (*models.ProtocolVersion, error)
 	Delete(ctx context.Context, id int64) error
 	GetContentSnapshot(ctx context.Context, id int64) (interface{}, error)
 	HasPDF(ctx context.Context, id int64) (bool, error)
@@ -135,8 +135,8 @@ type ProtocolTemplateRepo interface {
 	Update(ctx context.Context, id int64, update *models.ProtocolTemplateUpdate) (*models.ProtocolTemplate, error)
 	Delete(ctx context.Context, id int64) error
 	ListByOrganization(ctx context.Context, orgID int64, activeOnly bool) ([]*models.ProtocolTemplateResponse, error)
-	ListByTestMethod(ctx context.Context, testMethodID int64, activeOnly bool) ([]*models.ProtocolTemplate, error)
-	GetActiveByOrgAndMethod(ctx context.Context, orgID, testMethodID int64) (*models.ProtocolTemplate, error)
+	ListByTestMethod(ctx context.Context, testMethodID string, activeOnly bool) ([]*models.ProtocolTemplate, error)
+	GetActiveByOrgAndMethod(ctx context.Context, orgID, testMethodID string) (*models.ProtocolTemplate, error)
 	SetAsActive(ctx context.Context, id int64) error
 }
 

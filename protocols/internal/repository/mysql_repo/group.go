@@ -24,7 +24,7 @@ func NewExperimentGroupRepo(db *sqlx.DB, log *zap.Logger) *ExperimentGroupRepo {
 
 func (r *ExperimentGroupRepo) Create(ctx context.Context, g models.ExperimentGroup) error {
 	log := logQuery(
-		ctx, r.log, "INSERT", "experiment_groups",
+		ctx, r.log, "ExperimentGroupRepo", "INSERT", "experiment_groups",
 		zap.String("group_id", g.ID),
 		zap.String("group_name", g.Name),
 		zap.String("material_id", g.MaterialID),
@@ -56,7 +56,7 @@ func (r *ExperimentGroupRepo) Create(ctx context.Context, g models.ExperimentGro
 }
 
 func (r *ExperimentGroupRepo) GetByID(ctx context.Context, id string) (models.ExperimentGroup, error) {
-	log := logQuery(ctx, r.log, "SELECT", "experiment_groups",
+	log := logQuery(ctx, r.log, "ExperimentGroupRepo", "SELECT", "experiment_groups",
 		zap.String("group_id", id))
 	log.Debug("fetching experiment group by ID")
 
@@ -70,7 +70,7 @@ func (r *ExperimentGroupRepo) GetByID(ctx context.Context, id string) (models.Ex
 
 	if err == sql.ErrNoRows {
 		log.Debug("group not found")
-		return models.ExperimentGroup{}, nil
+		return models.ExperimentGroup{}, models.ErrNotFound
 	}
 	if err != nil {
 		return models.ExperimentGroup{}, err
@@ -95,7 +95,7 @@ func (r *ExperimentGroupRepo) GetByID(ctx context.Context, id string) (models.Ex
 }
 
 func (r *ExperimentGroupRepo) GetList(ctx context.Context, p models.GroupListFilter) ([]models.ExperimentGroup, int64, error) {
-	log := logQuery(ctx, r.log, "SELECT", "experiment_groups",
+	log := logQuery(ctx, r.log, "ExperimentGroupRepo", "SELECT", "experiment_groups",
 		zap.Int64("limit", p.Limit),
 		zap.Int64("offset", p.Offset))
 	log.Debug("fetching paginated groups list")
@@ -107,27 +107,27 @@ func (r *ExperimentGroupRepo) GetList(ctx context.Context, p models.GroupListFil
 
 	if p.Name != nil {
 		filterFields = append(filterFields, "name LIKE ?")
-		filterArgs = append(filterArgs, "%"+*p.Name+"%")
+		filterArgs = append(filterArgs, "%"+escapeLike(*p.Name)+"%")
 	}
 
 	if p.Location != nil {
 		filterFields = append(filterFields, "location LIKE ?")
-		filterArgs = append(filterArgs, "%"+*p.Location+"%")
+		filterArgs = append(filterArgs, "%"+escapeLike(*p.Location)+"%")
 	}
 
 	if p.ProjectName != nil {
 		filterFields = append(filterFields, "project_name LIKE ?")
-		filterArgs = append(filterArgs, "%"+*p.ProjectName+"%")
+		filterArgs = append(filterArgs, "%"+escapeLike(*p.ProjectName)+"%")
 	}
 
 	if p.ObjectType != nil {
 		filterFields = append(filterFields, "object_type LIKE ?")
-		filterArgs = append(filterArgs, "%"+*p.ObjectType+"%")
+		filterArgs = append(filterArgs, "%"+escapeLike(*p.ObjectType)+"%")
 	}
 
 	if p.Customer != nil {
 		filterFields = append(filterFields, "customer LIKE ?")
-		filterArgs = append(filterArgs, "%"+*p.Customer+"%")
+		filterArgs = append(filterArgs, "%"+escapeLike(*p.Customer)+"%")
 	}
 
 	if p.Status != nil {
@@ -207,7 +207,7 @@ func (r *ExperimentGroupRepo) GetList(ctx context.Context, p models.GroupListFil
 
 // AddSampleToGroup обновляет группу у пробы
 func (r *ExperimentGroupRepo) AddSampleToGroup(ctx context.Context, sampleID, groupID string) error {
-	log := logQuery(ctx, r.log, "UPDATE", "samples",
+	log := logQuery(ctx, r.log, "ExperimentGroupRepo", "UPDATE", "samples",
 		zap.String("sample_id", sampleID),
 		zap.String("group_id", groupID))
 	log.Debug("linking sample to group")
@@ -217,7 +217,7 @@ func (r *ExperimentGroupRepo) AddSampleToGroup(ctx context.Context, sampleID, gr
 	if err == sql.ErrNoRows {
 		log.Warn("group not found for sample linking",
 			zap.String("group_id", groupID))
-		return fmt.Errorf("group not found")
+		return models.ErrNotFound
 	}
 	if err != nil {
 		return err
@@ -238,7 +238,7 @@ func (r *ExperimentGroupRepo) AddSampleToGroup(ctx context.Context, sampleID, gr
 
 // RemoveSampleFromGroup удаляет привязку пробы к группе (устанавливает group_id в NULL)
 func (r *ExperimentGroupRepo) RemoveSampleFromGroup(ctx context.Context, sampleID string) error {
-	log := logQuery(ctx, r.log, "UPDATE", "samples",
+	log := logQuery(ctx, r.log, "ExperimentGroupRepo", "UPDATE", "samples",
 		zap.String("sample_id", sampleID))
 	log.Debug("unlinking sample from group")
 
@@ -247,7 +247,7 @@ func (r *ExperimentGroupRepo) RemoveSampleFromGroup(ctx context.Context, sampleI
 	if err == sql.ErrNoRows {
 		log.Warn("sample not found for unlinking",
 			zap.String("sample_id", sampleID))
-		return fmt.Errorf("sample not found")
+		return models.ErrNotFound
 	}
 	if err != nil {
 		return err
@@ -267,7 +267,8 @@ func (r *ExperimentGroupRepo) RemoveSampleFromGroup(ctx context.Context, sampleI
 }
 
 func (r *ExperimentGroupRepo) UpdateGroup(ctx context.Context, id string, g models.UpdateExperimentGroup) error {
-	log := logQuery(ctx, r.log, "UPDATE", "experiment_groups",
+	log := logQuery(
+		ctx, r.log, "ExperimentGroupRepo", "UPDATE", "experiment_groups",
 		zap.String("group_id", id),
 		zap.Bool("name_provided", g.Name != nil),
 		zap.Bool("project_name_provided", g.ProjectName != nil),
@@ -277,105 +278,64 @@ func (r *ExperimentGroupRepo) UpdateGroup(ctx context.Context, id string, g mode
 		zap.Bool("status_provided", g.Status != nil),
 		zap.Bool("responsible_person_name_provided", g.ResponsiblePersonName != nil),
 		zap.Bool("location_provided", g.Location != nil),
-		zap.Bool("description_provided", g.Description != nil))
+		zap.Bool("description_provided", g.Description != nil),
+	)
 	log.Debug("preparing dynamic update for group")
 
 	var (
-		groupUpdateFields []string
-		groupUpdateValues []interface{}
+		fields []string
+		values []interface{}
 	)
-	if g.Name != nil {
-		groupUpdateFields = append(groupUpdateFields, "name = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.Name)
-		log.Debug("including field update", zap.String("field", "name"), zap.String("new_value", *g.Name))
-	}
-	if g.ProjectName != nil {
-		groupUpdateFields = append(groupUpdateFields, "project_name = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.ProjectName)
-		log.Debug("including field update", zap.String("field", "project_name"), zap.String("new_value", *g.ProjectName))
-	}
-	if g.ObjectType != nil {
-		groupUpdateFields = append(groupUpdateFields, "object_type = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.ObjectType)
-		log.Debug("including field update", zap.String("field", "object_type"), zap.String("new_value", *g.ObjectType))
-	}
-	if g.Customer != nil {
-		groupUpdateFields = append(groupUpdateFields, "customer = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.Customer)
-		log.Debug("including field update", zap.String("field", "customer"), zap.String("new_value", *g.Customer))
-	}
-	if g.ContractNumber != nil {
-		groupUpdateFields = append(groupUpdateFields, "contract_number = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.ContractNumber)
-		log.Debug("including field update", zap.String("field", "contract_number"), zap.String("new_value", *g.ContractNumber))
-	}
-	if g.Status != nil {
-		groupUpdateFields = append(groupUpdateFields, "status = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.Status)
-		log.Debug("including field update", zap.String("field", "status"), zap.String("new_value", *g.Status))
-	}
-	if g.ResponsiblePersonName != nil {
-		groupUpdateFields = append(groupUpdateFields, "responsible_person_name = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.ResponsiblePersonName)
-		log.Debug("including field update", zap.String("field", "responsible_person_name"), zap.String("new_value", *g.ResponsiblePersonName))
-	}
-	if g.Location != nil {
-		groupUpdateFields = append(groupUpdateFields, "location = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.Location)
-		log.Debug("including field update", zap.String("field", "location"), zap.String("new_value", *g.Location))
-	}
-	if g.Description != nil {
-		groupUpdateFields = append(groupUpdateFields, "description = ?")
-		groupUpdateValues = append(groupUpdateValues, *g.Description)
-		log.Debug("including field update", zap.String("field", "description"), zap.String("new_value", *g.Description))
+
+	add := func(col string, val *string) {
+		if val != nil {
+			fields = append(fields, col+" = ?")
+			values = append(values, *val)
+		}
 	}
 
-	if len(groupUpdateFields) == 0 {
+	add("name", g.Name)
+	add("project_name", g.ProjectName)
+	add("object_type", g.ObjectType)
+	add("customer", g.Customer)
+	add("contract_number", g.ContractNumber)
+	add("status", g.Status)
+	add("responsible_person_name", g.ResponsiblePersonName)
+	add("location", g.Location)
+	add("description", g.Description)
+
+	if len(fields) == 0 {
 		log.Debug("no fields to update, skipping query")
 		return nil
 	}
 
-	groupUpdateFields = append(groupUpdateFields, "updated_at = ?")
-	groupUpdateValues = append(groupUpdateValues, time.Now().Format(timeLayout))
+	fields = append(fields, "updated_at = ?")
+	values = append(values, time.Now().UTC().Format(timeLayout))
 
-	query := fmt.Sprintf(`UPDATE experiment_groups SET %v WHERE id = ?`, strings.Join(groupUpdateFields, ", "))
-	_, err := r.db.ExecContext(ctx, query, append(groupUpdateValues, id)...)
+	query := fmt.Sprintf(`UPDATE experiment_groups SET %s WHERE id = ?`, strings.Join(fields, ", "))
+	values = append(values, id)
+
+	res, err := r.db.ExecContext(ctx, query, values...)
 	if err != nil {
 		return fmt.Errorf("failed to update group: %w", err)
 	}
+	if rows, _ := res.RowsAffected(); rows == 0 {
+		log.Debug("group not found or no changes", zap.String("group_id", id))
+	}
 
 	log.Info("group updated successfully",
-		zap.Int("fields_updated", len(groupUpdateFields)))
+		zap.Int("fields_updated", len(fields)-1))
 	return nil
 }
 
 func (r *ExperimentGroupRepo) DeleteGroup(ctx context.Context, id string) error {
-	log := logQuery(ctx, r.log, "DELETE", "experiment_groups",
+	log := logQuery(ctx, r.log, "ExperimentGroupRepo", "DELETE", "experiment_groups",
 		zap.String("group_id", id))
 	log.Info("deleting experiment group (transaction)")
 
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer func() {
-		if err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil {
-				log.Error("transaction rollback failed", zap.Error(rbErr))
-			} else {
-				log.Debug("transaction rolled back")
-			}
-		}
-	}()
-
-	_, err = tx.ExecContext(ctx, "DELETE FROM experiment_groups WHERE id = ?", id)
+	_, err := r.db.ExecContext(ctx, "DELETE FROM experiment_groups WHERE id = ?", id)
 	if err != nil {
 		return fmt.Errorf("failed to delete group: %w", err)
-	}
-
-	if err = tx.Commit(); err != nil {
-		log.Error("transaction commit failed", zap.Error(err))
-		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	log.Info("experiment group deleted successfully")

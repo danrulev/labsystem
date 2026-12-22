@@ -24,7 +24,7 @@ func NewDimensionRepo(db *sqlx.DB, log *zap.Logger) *DimensionRepo {
 }
 
 func (r *DimensionRepo) GetContextDimensionsByMaterialID(ctx context.Context, materialID string) ([]models.ContextDimension, error) {
-	log := logQuery(ctx, r.log, "SELECT", "materials", zap.String("material_id", materialID))
+	log := logQuery(ctx, r.log, "DimensionRepo", "SELECT", "materials", zap.String("material_id", materialID))
 	log.Debug("fetching context dimensions for material")
 
 	query := `
@@ -66,11 +66,11 @@ func (r *DimensionRepo) GetContextDimensionsByMaterialID(ctx context.Context, ma
 	log.Debug("query completed successfully",
 		zap.Int("rows_returned", len(dims)))
 
-	return dims, rows.Err()
+	return dims, nil
 }
 
 func (r *DimensionRepo) AddContextDimensionToMaterial(ctx context.Context, materialID, dimensionID string, isRequired bool) error {
-	log := logQuery(ctx, r.log, "INSERT", "material_context_dims", zap.String("material_id", materialID), zap.String("dimension_id", dimensionID))
+	log := logQuery(ctx, r.log, "DimensionRepo", "INSERT", "material_context_dims", zap.String("material_id", materialID), zap.String("dimension_id", dimensionID))
 	log.Debug("adding context dimension to material")
 
 	id := uuid.New().String()
@@ -93,7 +93,7 @@ func (r *DimensionRepo) AddContextDimensionToMaterial(ctx context.Context, mater
 }
 
 func (r *DimensionRepo) DeleteContextDimensionFromMaterial(ctx context.Context, materialID, dimensionID string) error {
-	log := logQuery(ctx, r.log, "DELETE", "material_context_dims", zap.String("material_id", materialID), zap.String("dimension_id", dimensionID))
+	log := logQuery(ctx, r.log, "DimensionRepo", "DELETE", "material_context_dims", zap.String("material_id", materialID), zap.String("dimension_id", dimensionID))
 	log.Debug("deleting context dimension from material")
 
 	_, err := r.db.ExecContext(
@@ -127,13 +127,7 @@ func (r *DimensionRepo) GetAvailableDimensions(ctx context.Context) ([]models.Co
 			return nil, err
 		}
 
-		if possibleValuesRaw.Valid && possibleValuesRaw.String != "" && possibleValuesRaw.String != "null" {
-			if err := json.Unmarshal([]byte(possibleValuesRaw.String), &d.PossibleValues); err != nil {
-				d.PossibleValues = []string{}
-			}
-		} else {
-			d.PossibleValues = []string{}
-		}
+		d.PossibleValues = parsePossibleValues(possibleValuesRaw)
 		dims = append(dims, d)
 	}
 
@@ -149,19 +143,13 @@ func (r *DimensionRepo) GetDimensionByID(ctx context.Context, id string) (models
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(&d.ID, &d.KeyName, &d.Label, &d.DataType, &possibleValuesRaw)
 	if err == sql.ErrNoRows {
-		return models.ContextDimension{}, nil
+		return models.ContextDimension{}, models.ErrNotFound
 	}
 	if err != nil {
 		return models.ContextDimension{}, err
 	}
 
-	if possibleValuesRaw.Valid && possibleValuesRaw.String != "" && possibleValuesRaw.String != "null" {
-		if err := json.Unmarshal([]byte(possibleValuesRaw.String), &d.PossibleValues); err != nil {
-			d.PossibleValues = []string{}
-		}
-	} else {
-		d.PossibleValues = []string{}
-	}
+	d.PossibleValues = parsePossibleValues(possibleValuesRaw)
 
 	return d, nil
 }
@@ -236,24 +224,18 @@ func (r *DimensionRepo) GetDimensionByKey(ctx context.Context, key string) (mode
 		&dim.ID, &dim.KeyName, &dim.Label, &dim.DataType, &possibleValuesRaw,
 	)
 	if err == sql.ErrNoRows {
-		return models.ContextDimension{}, nil
+		return models.ContextDimension{}, models.ErrNotFound
 	}
 	if err != nil {
 		return models.ContextDimension{}, err
 	}
 
-	if possibleValuesRaw.Valid && possibleValuesRaw.String != "" && possibleValuesRaw.String != "null" {
-		if err := json.Unmarshal([]byte(possibleValuesRaw.String), &dim.PossibleValues); err != nil {
-			dim.PossibleValues = []string{}
-		}
-	} else {
-		dim.PossibleValues = []string{}
-	}
+	dim.PossibleValues = parsePossibleValues(possibleValuesRaw)
 	return dim, nil
 }
 
 func (r *DimensionRepo) GetStandardDimensions(ctx context.Context, standardID string) ([]models.ContextDimension, error) {
-	log := logQuery(ctx, r.log, "SELECT (JOIN)", "context_dimensions + standard_context_dims",
+	log := logQuery(ctx, r.log, "DimensionRepo", "SELECT (JOIN)", "context_dimensions + standard_context_dims",
 		zap.String("standard_id", standardID))
 	log.Debug("fetching dimensions for standard")
 

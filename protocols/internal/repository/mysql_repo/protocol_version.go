@@ -3,9 +3,10 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
 	"encoding/json"
 	"fmt"
+
+	"desktop_lab/internal/models"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
@@ -22,35 +23,49 @@ func NewProtocolVersionRepo(db *sqlx.DB, log *zap.Logger) *ProtocolVersionRepo {
 	return &ProtocolVersionRepo{db: db, log: log}
 }
 
-// Create создает новую версию протокола
+// Create создает новую версию протокола атомарно (транзакция).
 func (r *ProtocolVersionRepo) Create(ctx context.Context, version *models.ProtocolVersionCreate) (*models.ProtocolVersion, error) {
-	// Получаем текущий максимальный номер версии
-	maxVersionQuery := `SELECT COALESCE(MAX(version_number), 0) FROM protocol_versions WHERE protocol_id = ?`
-	var maxVersion int
-	err := r.db.QueryRowContext(ctx, maxVersionQuery, version.ProtocolID).Scan(&maxVersion)
-	if err != nil {
-		r.log.Error("failed to get max version", zap.Error(err))
-		return nil, fmt.Errorf("get max version: %w", err)
+	if err := checkContext(ctx); err != nil {
+		return nil, fmt.Errorf("context cancelled: %w", err)
 	}
 
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	// 1. Максимальный номер версии
+	var maxVersion int
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT COALESCE(MAX(version_number), 0) FROM protocol_versions WHERE protocol_id = ?`,
+		version.ProtocolID,
+	).Scan(&maxVersion)
+	if err != nil {
+		return nil, fmt.Errorf("get max version: %w", err)
+	}
 	newVersionNumber := maxVersion + 1
 
-	// Сбрасываем флаг is_current у всех предыдущих версий
-	resetCurrentQuery := `UPDATE protocol_versions SET is_current = 0 WHERE protocol_id = ?`
-	_, err = r.db.ExecContext(ctx, resetCurrentQuery, version.ProtocolID)
-	if err != nil {
-		r.log.Error("failed to reset current versions", zap.Error(err))
+	// 2. Сброс is_current у предыдущих версий
+	if _, err = tx.ExecContext(
+		ctx,
+		`UPDATE protocol_versions SET is_current = 0 WHERE protocol_id = ?`,
+		version.ProtocolID,
+	); err != nil {
 		return nil, fmt.Errorf("reset current versions: %w", err)
 	}
 
-	// Создаем новую версию
-	insertQuery := `
-		INSERT INTO protocol_versions 
-		(protocol_id, version_number, content_snapshot, pdf_snapshot, changed_by, changed_by_name, comment, is_current)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-	`
-
-	result, err := r.db.ExecContext(ctx, insertQuery,
+	// 3. Вставка новой версии
+	res, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO protocol_versions
+		 (protocol_id, version_number, content_snapshot, pdf_snapshot, changed_by, changed_by_name, comment, is_current)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
 		version.ProtocolID,
 		newVersionNumber,
 		version.ContentJSON,
@@ -60,13 +75,18 @@ func (r *ProtocolVersionRepo) Create(ctx context.Context, version *models.Protoc
 		version.Comment,
 	)
 	if err != nil {
-		r.log.Error("failed to create protocol version", zap.Error(err))
 		return nil, fmt.Errorf("create protocol version: %w", err)
 	}
 
-	id, _ := result.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("get last insert id: %w", err)
+	}
 
-	// Возвращаем созданную версию
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
 	return r.GetByID(ctx, id)
 }
 
@@ -94,7 +114,7 @@ func (r *ProtocolVersionRepo) GetByID(ctx context.Context, id int64) (*models.Pr
 	)
 
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return nil, models.ErrNotFound
 	}
 	if err != nil {
 		r.log.Error("failed to get protocol version", zap.Error(err))
@@ -105,7 +125,7 @@ func (r *ProtocolVersionRepo) GetByID(ctx context.Context, id int64) (*models.Pr
 }
 
 // ListByProtocolID получает все версии протокола
-func (r *ProtocolVersionRepo) ListByProtocolID(ctx context.Context, protocolID int64) ([]*models.ProtocolVersion, error) {
+func (r *ProtocolVersionRepo) ListByProtocolID(ctx context.Context, protocolID string) ([]*models.ProtocolVersion, error) {
 	query := `
 		SELECT id, protocol_id, version_number, content_snapshot, pdf_snapshot, 
 		       changed_by, changed_by_name, changed_at, comment, is_current
@@ -152,7 +172,7 @@ func (r *ProtocolVersionRepo) ListByProtocolID(ctx context.Context, protocolID i
 }
 
 // GetCurrentVersion получает текущую активную версию протокола
-func (r *ProtocolVersionRepo) GetCurrentVersion(ctx context.Context, protocolID int64) (*models.ProtocolVersion, error) {
+func (r *ProtocolVersionRepo) GetCurrentVersion(ctx context.Context, protocolID string) (*models.ProtocolVersion, error) {
 	query := `
 		SELECT id, protocol_id, version_number, content_snapshot, pdf_snapshot, 
 		       changed_by, changed_by_name, changed_at, comment, is_current
@@ -176,7 +196,7 @@ func (r *ProtocolVersionRepo) GetCurrentVersion(ctx context.Context, protocolID 
 	)
 
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return nil, models.ErrNotFound
 	}
 	if err != nil {
 		r.log.Error("failed to get current protocol version", zap.Error(err))
@@ -187,7 +207,7 @@ func (r *ProtocolVersionRepo) GetCurrentVersion(ctx context.Context, protocolID 
 }
 
 // GetByVersionNumber получает версию протокола по номеру
-func (r *ProtocolVersionRepo) GetByVersionNumber(ctx context.Context, protocolID int64, versionNumber int) (*models.ProtocolVersion, error) {
+func (r *ProtocolVersionRepo) GetByVersionNumber(ctx context.Context, protocolID string, versionNumber int) (*models.ProtocolVersion, error) {
 	query := `
 		SELECT id, protocol_id, version_number, content_snapshot, pdf_snapshot, 
 		       changed_by, changed_by_name, changed_at, comment, is_current
@@ -210,7 +230,7 @@ func (r *ProtocolVersionRepo) GetByVersionNumber(ctx context.Context, protocolID
 	)
 
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return nil, models.ErrNotFound
 	}
 	if err != nil {
 		r.log.Error("failed to get protocol version by number", zap.Error(err))
@@ -286,7 +306,7 @@ func (r *ProtocolVersionRepo) GetPDFSnapshot(ctx context.Context, id int64) ([]b
 	var pdfData []byte
 	err := r.db.QueryRowContext(ctx, query, id).Scan(&pdfData)
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return nil, models.ErrNotFound
 	}
 	if err != nil {
 		r.log.Error("failed to get PDF snapshot", zap.Error(err))

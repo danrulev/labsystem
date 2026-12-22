@@ -3,8 +3,10 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
-	"desktop_lab/internal/models"
 	"fmt"
+	"strings"
+
+	"desktop_lab/internal/models"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
@@ -29,7 +31,8 @@ func (r *ProtocolTemplateRepo) Create(ctx context.Context, template *models.Prot
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
-	result, err := r.db.ExecContext(ctx, query,
+	result, err := r.db.ExecContext(
+		ctx, query,
 		template.OrganizationID,
 		template.TestMethodID,
 		template.Name,
@@ -75,7 +78,7 @@ func (r *ProtocolTemplateRepo) GetByID(ctx context.Context, id int64) (*models.P
 	)
 
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return nil, models.ErrNotFound
 	}
 	if err != nil {
 		r.log.Error("failed to get protocol template", zap.Error(err))
@@ -113,7 +116,7 @@ func (r *ProtocolTemplateRepo) GetByIDWithMethodName(ctx context.Context, id int
 	)
 
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return nil, models.ErrNotFound
 	}
 	if err != nil {
 		r.log.Error("failed to get protocol template with method name", zap.Error(err))
@@ -161,10 +164,7 @@ func (r *ProtocolTemplateRepo) Update(ctx context.Context, id int64, update *mod
 		UPDATE protocol_templates 
 		SET %s
 		WHERE id = ?
-	`, joinStrings(setClauses, ", "))
-
-	// Пересобираем args с ID в конце
-	args = append(args[:len(args)-1], id)
+	`, strings.Join(setClauses, ", "))
 
 	_, err := r.db.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -254,7 +254,7 @@ func (r *ProtocolTemplateRepo) ListByOrganization(ctx context.Context, orgID int
 }
 
 // ListByTestMethod получает шаблоны для конкретного метода испытаний
-func (r *ProtocolTemplateRepo) ListByTestMethod(ctx context.Context, testMethodID int64, activeOnly bool) ([]*models.ProtocolTemplate, error) {
+func (r *ProtocolTemplateRepo) ListByTestMethod(ctx context.Context, testMethodID string, activeOnly bool) ([]*models.ProtocolTemplate, error) {
 	query := `
 		SELECT id, organization_id, test_method_id, name, description, 
 		       template_html, template_css, is_active, created_by, created_at, updated_at
@@ -306,7 +306,7 @@ func (r *ProtocolTemplateRepo) ListByTestMethod(ctx context.Context, testMethodI
 }
 
 // GetActiveByOrgAndMethod получает активный шаблон для организации и метода
-func (r *ProtocolTemplateRepo) GetActiveByOrgAndMethod(ctx context.Context, orgID, testMethodID int64) (*models.ProtocolTemplate, error) {
+func (r *ProtocolTemplateRepo) GetActiveByOrgAndMethod(ctx context.Context, orgID, testMethodID string) (*models.ProtocolTemplate, error) {
 	query := `
 		SELECT id, organization_id, test_method_id, name, description, 
 		       template_html, template_css, is_active, created_by, created_at, updated_at
@@ -331,7 +331,7 @@ func (r *ProtocolTemplateRepo) GetActiveByOrgAndMethod(ctx context.Context, orgI
 	)
 
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return nil, models.ErrNotFound
 	}
 	if err != nil {
 		r.log.Error("failed to get active template by org and method", zap.Error(err))
@@ -341,42 +341,60 @@ func (r *ProtocolTemplateRepo) GetActiveByOrgAndMethod(ctx context.Context, orgI
 	return template, nil
 }
 
-// SetAsActive устанавливает шаблон как активный (и деактивирует другие для того же метода)
+// SetAsActive устанавливает шаблон как активный атомарно (деактивирует остальные для того же метода).
 func (r *ProtocolTemplateRepo) SetAsActive(ctx context.Context, id int64) error {
-	// Сначала получаем organization_id и test_method_id шаблона
-	template, err := r.GetByID(ctx, id)
-	if err != nil {
-		return err
-	}
-	if template == nil {
-		return fmt.Errorf("template not found")
+	if err := checkContext(ctx); err != nil {
+		return fmt.Errorf("context cancelled: %w", err)
 	}
 
-	// Деактивируем все шаблоны для этой организации и метода
-	deactivateQuery := `
-		UPDATE protocol_templates 
-		SET is_active = 0, updated_at = CURRENT_TIMESTAMP
-		WHERE organization_id = ? AND test_method_id = ?
-	`
-	_, err = r.db.ExecContext(ctx, deactivateQuery, template.OrganizationID, template.TestMethodID)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		r.log.Error("failed to deactivate other templates", zap.Error(err))
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	// 1. Получаем organization_id и test_method_id шаблона
+	var orgID, methodID int64
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT organization_id, test_method_id FROM protocol_templates WHERE id = ?`,
+		id,
+	).Scan(&orgID, &methodID)
+	if err == sql.ErrNoRows {
+		return fmt.Errorf("template not found")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to fetch template: %w", err)
+	}
+
+	// 2. Деактивируем все шаблоны для этой организации и метода
+	if _, err = tx.ExecContext(
+		ctx,
+		`UPDATE protocol_templates
+		 SET is_active = 0, updated_at = CURRENT_TIMESTAMP
+		 WHERE organization_id = ? AND test_method_id = ?`,
+		orgID, methodID,
+	); err != nil {
 		return fmt.Errorf("deactivate other templates: %w", err)
 	}
 
-	// Активируем целевой шаблон
-	activateQuery := `
-		UPDATE protocol_templates 
-		SET is_active = 1, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`
-	_, err = r.db.ExecContext(ctx, activateQuery, id)
-	if err != nil {
-		r.log.Error("failed to activate template", zap.Error(err))
+	// 3. Активируем целевой шаблон
+	if _, err = tx.ExecContext(
+		ctx,
+		`UPDATE protocol_templates
+		 SET is_active = 1, updated_at = CURRENT_TIMESTAMP
+		 WHERE id = ?`,
+		id,
+	); err != nil {
 		return fmt.Errorf("activate template: %w", err)
 	}
 
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
 	return nil
 }
-
-// Helper функция для объединения строк

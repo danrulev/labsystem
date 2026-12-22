@@ -3,10 +3,9 @@ package mysql_repo
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
-
-	"go.uber.org/zap"
 )
 
 // timeLayout - единый формат времени для всех репозиториев (UTC)
@@ -51,6 +50,17 @@ func parseTime(raw interface{}) (time.Time, error) {
 	return t.Local(), nil
 }
 
+func parseTimeStr(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.ParseInLocation(timeLayout, s, time.UTC)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return t.Local(), nil
+}
+
 // checkContext проверяет контекст на отмену перед выполнением операции
 func checkContext(ctx context.Context) error {
 	select {
@@ -61,53 +71,13 @@ func checkContext(ctx context.Context) error {
 	}
 }
 
-// repoLogger создает логгер с полями репозитория и операции
-type repoLogger struct {
-	log    *zap.Logger
-	repo   string
-	ctx    context.Context
-}
-
-func newRepoLogger(ctx context.Context, log *zap.Logger, repoName string) *repoLogger {
-	requestID, _ := ctx.Value("request_id").(string)
-	
-	var logger *zap.Logger
-	if requestID != "" {
-		logger = log.With(
-			zap.String("request_id", requestID),
-			zap.String("repo", repoName),
-		)
-	} else {
-		logger = log.With(zap.String("repo", repoName))
+func parsePossibleValues(raw sql.NullString) []string {
+	if !raw.Valid || raw.String == "" || raw.String == "null" {
+		return []string{}
 	}
-	
-	return &repoLogger{
-		log:  logger,
-		repo: repoName,
-		ctx:  ctx,
+	var out []string
+	if err := json.Unmarshal([]byte(raw.String), &out); err != nil {
+		return []string{}
 	}
-}
-
-func (rl *repoLogger) debug(msg string, fields ...zap.Field) {
-	rl.log.Debug(msg, fields...)
-}
-
-func (rl *repoLogger) info(msg string, fields ...zap.Field) {
-	rl.log.Info(msg, fields...)
-}
-
-func (rl *repoLogger) warn(msg string, fields ...zap.Field) {
-	rl.log.Warn(msg, fields...)
-}
-
-func (rl *repoLogger) error(msg string, fields ...zap.Field) {
-	rl.log.Error(msg, fields...)
-}
-
-func (rl *repoLogger) with(fields ...zap.Field) *repoLogger {
-	return &repoLogger{
-		log:  rl.log.With(fields...),
-		repo: rl.repo,
-		ctx:  rl.ctx,
-	}
+	return out
 }

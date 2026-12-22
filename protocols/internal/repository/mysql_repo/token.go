@@ -28,7 +28,7 @@ func (r *TokenRepo) Create(ctx context.Context, token models.Token) error {
 	}
 
 	log := logQuery(
-		ctx, r.log, "INSERT", "tokens",
+		ctx, r.log, "TokenRepo", "INSERT", "tokens",
 		zap.String("user_id", token.UserID),
 		zap.String("role", token.Role),
 		zap.Time("expires_at", token.ExpiresAt.ToTime()),
@@ -57,7 +57,7 @@ func (r *TokenRepo) TokenByID(ctx context.Context, id string) (models.Token, err
 		return models.Token{}, err
 	}
 
-	log := logQuery(ctx, r.log, "SELECT", "tokens", zap.String("id", id))
+	log := logQuery(ctx, r.log, "TokenRepo", "SELECT", "tokens", zap.String("id", id))
 	log.Debug("fetching token by id")
 
 	var token models.Token
@@ -80,7 +80,7 @@ func (r *TokenRepo) Delete(ctx context.Context, id string) error {
 		return err
 	}
 
-	log := logQuery(ctx, r.log, "DELETE", "tokens", zap.String("id", id))
+	log := logQuery(ctx, r.log, "TokenRepo", "DELETE", "tokens", zap.String("id", id))
 	log.Debug("deleting token by id")
 
 	result, err := r.db.ExecContext(ctx, "DELETE FROM tokens WHERE id = ?", id)

@@ -6,6 +6,7 @@ import (
 
 	"desktop_lab/internal/models"
 	"desktop_lab/internal/service"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -127,11 +128,7 @@ func (h *QualityControlHandler) getAuditLogByID(c *gin.Context) {
 
 // getProtocolVersions GET /api/v1/quality/protocols/:protocol_id/versions
 func (h *QualityControlHandler) getProtocolVersions(c *gin.Context) {
-	protocolID, err := strconv.ParseInt(c.Param("protocol_id"), 10, 64)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid protocol_id"})
-		return
-	}
+	protocolID := c.Param("protocol_id")
 
 	versions, err := h.service.GetProtocolVersions(c.Request.Context(), protocolID)
 	if err != nil {
@@ -323,22 +320,17 @@ func (h *QualityControlHandler) createProtocolTemplate(c *gin.Context) {
 	}
 
 	// Получаем organization_id и created_by из контекста
-	orgID, _ := c.Get("organization_id")
-	userID, _ := c.Get("user_id")
-
-	if id, ok := orgID.(int64); ok {
-		req.OrganizationID = id
-	} else {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "organization_id required"})
-		return
+	orgID, exist := c.Get("organization_id")
+	if !exist {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "organization is empty"})
+	}
+	userID, exist := c.Get("user_id")
+	if !exist {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "organization is empty"})
 	}
 
-	if id, ok := userID.(int64); ok {
-		req.CreatedBy = id
-	} else {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "user_id required"})
-		return
-	}
+	req.OrganizationID = orgID.(string)
+	req.CreatedBy = userID.(string)
 
 	template, err := h.service.CreateProtocolTemplate(c.Request.Context(), &req)
 	if err != nil {

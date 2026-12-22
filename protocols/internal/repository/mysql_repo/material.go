@@ -24,7 +24,7 @@ func NewMaterialRepo(db *sqlx.DB, log *zap.Logger) *MaterialRepo {
 }
 
 func (r *MaterialRepo) Create(ctx context.Context, req models.CreateMaterialRequest) (models.Material, error) {
-	log := logQuery(ctx, r.log, "INSERT", "materials", zap.String("name", req.Name))
+	log := logQuery(ctx, r.log, "MaterialRepo", "INSERT", "materials", zap.String("name", req.Name))
 	log.Debug("creating material")
 
 	id := uuid.New().String()
@@ -51,7 +51,7 @@ func (r *MaterialRepo) Create(ctx context.Context, req models.CreateMaterialRequ
 }
 
 func (r *MaterialRepo) List(ctx context.Context, filter models.MaterialListFilter) ([]models.Material, int64, error) {
-	log := logQuery(ctx, r.log, "SELECT", "materials",
+	log := logQuery(ctx, r.log, "MaterialRepo", "SELECT", "materials",
 		zap.Int64("limit", filter.Limit), zap.Int64("offset", filter.Offset))
 	log.Debug("fetching materials list")
 
@@ -67,11 +67,11 @@ func (r *MaterialRepo) List(ctx context.Context, filter models.MaterialListFilte
 
 	if filter.Name != nil && *filter.Name != "" {
 		fields = append(fields, "name LIKE ?")
-		args = append(args, "%"+*filter.Name+"%")
+		args = append(args, "%"+escapeLike(*filter.Name)+"%")
 	}
 	if filter.Code != nil && *filter.Code != "" {
 		fields = append(fields, "code LIKE ?")
-		args = append(args, "%"+*filter.Code+"%")
+		args = append(args, "%"+escapeLike(*filter.Code)+"%")
 	}
 	if filter.IsActive != nil {
 		fields = append(fields, "is_active = ?")
@@ -146,7 +146,7 @@ func (r *MaterialRepo) List(ctx context.Context, filter models.MaterialListFilte
 }
 
 func (r *MaterialRepo) GetAll(ctx context.Context) ([]models.Material, error) {
-	log := logQuery(ctx, r.log, "SELECT", "materials")
+	log := logQuery(ctx, r.log, "MaterialRepo", "SELECT", "materials")
 	log.Debug("fetching all materials")
 
 	rows, err := r.db.QueryContext(ctx, `SELECT id, name, code, created_at FROM materials WHERE is_active=1 ORDER BY name`)
@@ -183,7 +183,7 @@ func (r *MaterialRepo) GetAll(ctx context.Context) ([]models.Material, error) {
 }
 
 func (r *MaterialRepo) GetByID(ctx context.Context, id string) (models.Material, error) {
-	log := logQuery(ctx, r.log, "SELECT", "materials", zap.String("id", id))
+	log := logQuery(ctx, r.log, "MaterialRepo", "SELECT", "materials", zap.String("id", id))
 	log.Debug("fetching material by ID")
 
 	var m models.Material
@@ -223,7 +223,7 @@ func (r *MaterialRepo) GetByID(ctx context.Context, id string) (models.Material,
 }
 
 func (r *MaterialRepo) GetByName(ctx context.Context, name string) (models.Material, error) {
-	log := logQuery(ctx, r.log, "SELECT", "materials", zap.String("material_name", name))
+	log := logQuery(ctx, r.log, "MaterialRepo", "SELECT", "materials", zap.String("material_name", name))
 	log.Debug("fetching material by name")
 
 	var m models.Material
@@ -235,7 +235,7 @@ func (r *MaterialRepo) GetByName(ctx context.Context, name string) (models.Mater
 
 	if err == sql.ErrNoRows {
 		log.Debug("material not found", zap.String("material_name", name))
-		return models.Material{}, nil
+		return models.Material{}, models.ErrNotFound
 	}
 	if err != nil {
 		return models.Material{}, err
@@ -255,7 +255,7 @@ func (r *MaterialRepo) GetByName(ctx context.Context, name string) (models.Mater
 }
 
 func (r *MaterialRepo) Update(ctx context.Context, id string, req models.UpdateMaterialRequest) (models.Material, error) {
-	log := logQuery(ctx, r.log, "UPDATE", "materials", zap.String("id", id))
+	log := logQuery(ctx, r.log, "MaterialRepo", "UPDATE", "materials", zap.String("id", id))
 	log.Debug("updating material")
 
 	var fields []string
@@ -298,7 +298,7 @@ func (r *MaterialRepo) Update(ctx context.Context, id string, req models.UpdateM
 }
 
 func (r *MaterialRepo) Delete(ctx context.Context, id string) error {
-	log := logQuery(ctx, r.log, "DELETE", "materials", zap.String("id", id))
+	log := logQuery(ctx, r.log, "MaterialRepo", "DELETE", "materials", zap.String("id", id))
 	log.Debug("deleting material")
 
 	// Проверяем, есть ли ссылки

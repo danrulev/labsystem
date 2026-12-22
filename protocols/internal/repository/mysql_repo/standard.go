@@ -26,7 +26,7 @@ func NewStandardRepo(db *sqlx.DB, log *zap.Logger) *StandardRepo {
 // CreateFull - ОБНОВЛЕННАЯ ВЕРСИЯ для новой схемы БД
 func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandardRequest) (string, error) {
 	log := logQuery(
-		ctx, r.log, "INSERT (TX)", "standards + test_methods + method_inputs + normative_limits + limit_conditions",
+		ctx, r.log, "StandardRepo", "INSERT (TX)", "standards + test_methods + method_inputs + normative_limits + limit_conditions",
 		zap.String("material_id", req.MaterialID),
 		zap.String("standard_name", req.Name),
 		zap.Int("dimensions_count", len(req.Dimensions)),
@@ -234,7 +234,7 @@ func (r *StandardRepo) CreateFull(ctx context.Context, req models.CreateStandard
 // - limit_conditions: DELETE + INSERT для каждого лимита
 func (r *StandardRepo) UpdateFull(ctx context.Context, standardID string, req models.UpdateStandardRequest) error {
 	log := logQuery(
-		ctx, r.log, "UPDATE (TX)", "standards + dimensions + methods",
+		ctx, r.log, "StandardRepo", "UPDATE (TX)", "standards + dimensions + methods",
 		zap.String("standard_id", standardID),
 		zap.String("name", req.Name),
 		zap.Int("methods_count", len(req.Methods)),
@@ -499,7 +499,7 @@ func (r *StandardRepo) UpdateFull(ctx context.Context, standardID string, req mo
 }
 
 func (r *StandardRepo) DeleteStandard(ctx context.Context, standardID string) error {
-	log := logQuery(ctx, r.log, "DELETE", "standards", zap.String("standard_id", standardID))
+	log := logQuery(ctx, r.log, "StandardRepo", "DELETE", "standards", zap.String("standard_id", standardID))
 	log.Debug("deleting standard")
 
 	// Проверяем, что стандарт существует
@@ -537,7 +537,7 @@ func isForeignKeyViolation(err error) bool {
 
 func (r *StandardRepo) GetApplicableLimit(ctx context.Context, methodID string, contextParams map[string]string) (models.NormativeLimit, error) {
 	log := logQuery(
-		ctx, r.log, "SELECT (JOIN)", "normative_limits + limit_conditions",
+		ctx, r.log, "StandardRepo", "SELECT (JOIN)", "normative_limits + limit_conditions",
 		zap.String("method_id", methodID),
 		zap.Int("context_params_count", len(contextParams)),
 	)
@@ -684,7 +684,7 @@ func containsCSV(csv, target string) bool {
 }
 
 func (r *StandardRepo) GetTestMethod(ctx context.Context, methodID string) (models.TestMethod, error) {
-	log := logQuery(ctx, r.log, "SELECT", "test_methods",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT", "test_methods",
 		zap.String("method_id", methodID))
 	log.Debug("fetching test method by ID")
 	method := models.TestMethod{}
@@ -707,7 +707,7 @@ func (r *StandardRepo) GetTestMethod(ctx context.Context, methodID string) (mode
 }
 
 func (r *StandardRepo) GetByMaterialID(ctx context.Context, materialID string) ([]models.Standard, error) {
-	log := logQuery(ctx, r.log, "SELECT", "standards",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT", "standards",
 		zap.String("material_id", materialID))
 	log.Debug("fetching standards for material")
 
@@ -731,7 +731,7 @@ func (r *StandardRepo) GetByMaterialID(ctx context.Context, materialID string) (
 }
 
 func (r *StandardRepo) GetMethodsByStandardID(ctx context.Context, standardID string) ([]models.TestMethod, error) {
-	log := logQuery(ctx, r.log, "SELECT", "test_methods",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT", "test_methods",
 		zap.String("standard_id", standardID))
 	log.Debug("fetching methods for standard")
 
@@ -753,7 +753,7 @@ func (r *StandardRepo) GetMethodsByStandardID(ctx context.Context, standardID st
 }
 
 func (r *StandardRepo) GetMethodInputs(ctx context.Context, methodID string) ([]models.MethodInput, error) {
-	log := logQuery(ctx, r.log, "SELECT", "method_inputs",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT", "method_inputs",
 		zap.String("method_id", methodID))
 	log.Debug("fetching inputs for method")
 
@@ -786,7 +786,7 @@ type NormativeLimitDB struct {
 }
 
 func (r *StandardRepo) GetMethodLimits(ctx context.Context, methodID string) ([]models.NormativeLimit, error) {
-	log := logQuery(ctx, r.log, "SELECT", "normative_limits",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT", "normative_limits",
 		zap.String("method_id", methodID))
 	log.Debug("fetching limits for method")
 
@@ -830,7 +830,7 @@ func (nl NormativeLimitDB) toModel() models.NormativeLimit {
 }
 
 func (r *StandardRepo) GetLimitConditions(ctx context.Context, limitID string) ([]models.LimitCondition, error) {
-	log := logQuery(ctx, r.log, "SELECT", "limit_conditions",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT", "limit_conditions",
 		zap.String("limit_id", limitID))
 	log.Debug("fetching conditions for limit")
 	query := `SELECT id, limit_id, dimension_key, condition_operator, expected_value 
@@ -852,7 +852,7 @@ func (r *StandardRepo) GetLimitConditions(ctx context.Context, limitID string) (
 
 // GetLimitConditionsForMethod загружает все условия лимитов для метода
 func (r *StandardRepo) GetLimitConditionsForMethod(ctx context.Context, methodID string) (map[string][]models.LimitCondition, error) {
-	log := logQuery(ctx, r.log, "SELECT (JOIN)", "limit_conditions + normative_limits",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT (JOIN)", "limit_conditions + normative_limits",
 		zap.String("method_id", methodID))
 	log.Debug("fetching all limit conditions for method")
 
@@ -888,7 +888,7 @@ func (r *StandardRepo) GetLimitConditionsForMethod(ctx context.Context, methodID
 }
 
 func (r *StandardRepo) GetMethodsFullByStandardID(ctx context.Context, standardID string) (map[string]models.TestMethodFull, error) {
-	log := logQuery(ctx, r.log, "SELECT (FULL JOIN)", "test_methods + method_inputs + normative_limits + limit_conditions",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT (FULL JOIN)", "test_methods + method_inputs + normative_limits + limit_conditions",
 		zap.String("standard_id", standardID))
 	log.Debug("fetching full methods with cache-friendly query")
 	query := `
@@ -1043,7 +1043,7 @@ func (r *StandardRepo) GetMethodsFullByStandardID(ctx context.Context, standardI
 }
 
 func (r *StandardRepo) GetStandardFull(ctx context.Context, standardID string) (models.StandardContext, error) {
-	log := logQuery(ctx, r.log, "SELECT (MULTI)", "standard_context_dims + test_methods + method_inputs",
+	log := logQuery(ctx, r.log, "StandardRepo", "SELECT (MULTI)", "standard_context_dims + test_methods + method_inputs",
 		zap.String("standard_id", standardID))
 	log.Debug("fetching full standard context")
 	ctxData := models.StandardContext{
@@ -1134,7 +1134,7 @@ func (r *StandardRepo) GetStandardFull(ctx context.Context, standardID string) (
 
 // LinkDimensionToStandard связывает измерение со стандартом
 func (r *StandardRepo) LinkDimensionToStandard(ctx context.Context, standardID, dimensionID string) error {
-	log := logQuery(ctx, r.log, "INSERT", "standard_context_dims",
+	log := logQuery(ctx, r.log, "StandardRepo", "INSERT", "standard_context_dims",
 		zap.String("standard_id", standardID),
 		zap.String("dimension_id", dimensionID))
 	log.Debug("linking dimension to standard")

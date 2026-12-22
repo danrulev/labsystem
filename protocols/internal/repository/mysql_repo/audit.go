@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	contextkeys "desktop_lab/internal/contextKey"
@@ -99,7 +100,7 @@ func (r *AuditRepo) GetByID(ctx context.Context, id int64) (*models.AuditLog, er
 	)
 
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return nil, models.ErrNotFound
 	}
 	if err != nil {
 		contextkeys.LoggerWith(ctx, r.log, zap.Error(err))
@@ -161,7 +162,7 @@ func (r *AuditRepo) List(ctx context.Context, filter models.AuditLogFilter) ([]*
 	}
 
 	if len(whereConditions) > 0 {
-		baseQuery += " AND " + joinStrings(whereConditions, " AND ")
+		baseQuery += " AND " + strings.Join(whereConditions, " AND ")
 		contextkeys.LoggerWith(ctx, r.log, zap.Any("audit filter fields", whereConditions))
 
 	}
@@ -169,7 +170,7 @@ func (r *AuditRepo) List(ctx context.Context, filter models.AuditLogFilter) ([]*
 	// Получение общего количества
 	countQuery := "SELECT COUNT(*) FROM audit_logs WHERE 1=1"
 	if len(whereConditions) > 0 {
-		countQuery += " AND " + joinStrings(whereConditions, " AND ")
+		countQuery += " AND " + strings.Join(whereConditions, " AND ")
 	}
 
 	var total int
