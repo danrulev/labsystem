@@ -118,6 +118,18 @@ func (s *AuthService) SignIn(ctx context.Context, req models.SignInRequest) (mod
 func (a *AuthService) Logout(ctx context.Context, tokenID string) error {
 	log := contextkeys.LoggerWith(ctx, a.log, zap.String("service_name", "SignIn"))
 
+	tokenDB, err := a.token.TokenByID(ctx, tokenID)
+	if err != nil {
+		return err
+	}
+	userID, ok := ctx.Value(contextkeys.UserIDKey).(string)
+	if !ok {
+		return fmt.Errorf("error")
+	}
+	if tokenDB.UserID != userID {
+		return fmt.Errorf("forbidden")
+	}
+
 	log.Debug("logout")
 	if err := a.token.Delete(ctx, tokenID); err != nil {
 		log.Error(
@@ -166,7 +178,7 @@ func (a *AuthService) generateAccessToken(userID, role string) (string, error) {
 	if err := tkn.Set("role", role); err != nil { // ← NEW
 		return "", fmt.Errorf("failed to set role in token: %w", err)
 	}
-	if err := tkn.Set(jwt.ExpirationKey, time.Now().Add(a.cfg.AccessTokenTTL)); err != nil {
+	if err := tkn.Set(jwt.ExpirationKey, time.Now().Add(a.cfg.AccessTokenTTL).UTC()); err != nil {
 		return "", fmt.Errorf("failed to set expiration in token: %w", err)
 	}
 	if err := tkn.Set(jwt.IssuedAtKey, time.Now()); err != nil {
@@ -186,7 +198,7 @@ func (a *AuthService) generateRefreshToken(userID, role string) models.Token {
 		ID:        uuid.New().String(),
 		UserID:    userID,
 		Role:      role,
-		ExpiresAt: models.NewTimeString(time.Now().Add(a.cfg.RefreshTokenTTL)),
+		ExpiresAt: models.NewTimeString(time.Now().Add(a.cfg.RefreshTokenTTL).UTC()),
 	}
 }
 

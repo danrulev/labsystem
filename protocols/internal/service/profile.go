@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+
 	"desktop_lab/internal/models"
 
 	"go.uber.org/zap"
@@ -9,11 +10,13 @@ import (
 
 type ProfileService struct {
 	userRepo UserRepo
+	log      *zap.Logger
 }
 
 func NewProfileService(userRepo UserRepo, log *zap.Logger) *ProfileService {
 	return &ProfileService{
 		userRepo: userRepo,
+		log:      log,
 	}
 }
 

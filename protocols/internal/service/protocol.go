@@ -79,7 +79,7 @@ func (s *ProtocolService) CreateProtocolWithSample(ctx context.Context, req mode
 	now := time.Now()
 
 	log.Debug("generating protocol number")
-	protocolNumber, err := s.generateProtocolNumber(ctx, protocolID, req.Sample.MaterialID, req.GroupID, sampleID, now)
+	protocolNumber, err := generateProtocolNumber(ctx, protocolID, req.Sample.MaterialID, req.GroupID, sampleID, now)
 	if err != nil {
 		log.Error("failed to generate protocol number", zap.Error(err))
 		return models.Protocol{}, fmt.Errorf("ошибка генерации номера протокола: %w", err)
@@ -348,7 +348,7 @@ func (s *ProtocolService) CreateProtocolForSample(ctx context.Context, sampleID 
 	protocolID := uuid.New().String()
 	now := time.Now()
 
-	protocolNumber, err := s.generateProtocolNumber(ctx, protocolID, sample.MaterialID, sample.GroupID, sampleID, now)
+	protocolNumber, err := generateProtocolNumber(ctx, protocolID, sample.MaterialID, sample.GroupID, sampleID, now)
 	if err != nil {
 		return models.Protocol{}, fmt.Errorf("ошибка генерации номера протокола: %w", err)
 	}
@@ -1017,18 +1017,9 @@ func (s *ProtocolService) GetGroupSummary(ctx context.Context, groupID string) (
 }
 
 // generateProtocolNumber - генерация номера (вспомогательная, без логирования)
-func (s *ProtocolService) generateProtocolNumber(ctx context.Context, protocolID, materialID, groupID, sampleID string, createdAt time.Time) (string, error) {
-	mat, err := s.materialRepo.GetByID(ctx, materialID)
-	if err != nil {
-		return "", err
-	}
-
-	code := mat.Code
-	if code == "" {
-		code = mat.ID
-	}
-	if len(code) > 8 {
-		code = code[:8]
+func generateProtocolNumber(ctx context.Context, protocolID, materialID, groupID, sampleID string, createdAt time.Time) (string, error) {
+	if len(materialID) > 8 {
+		materialID = materialID[:8]
 	}
 
 	if len(sampleID) > 8 {
@@ -1042,7 +1033,7 @@ func (s *ProtocolService) generateProtocolNumber(ctx context.Context, protocolID
 	if groupID != "" {
 		prefix = "G"
 	}
-	return fmt.Sprintf("%s%s-%s-%s-%s", prefix, code, sampleID, protocolID, createdAt.Format("20060102")), nil
+	return fmt.Sprintf("%s%s-%s-%s-%s", prefix, materialID, sampleID, protocolID, createdAt.Format("20060102")), nil
 }
 
 // UpdateProtocol - обновление черновика

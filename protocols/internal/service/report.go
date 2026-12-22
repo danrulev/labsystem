@@ -749,10 +749,10 @@ func (s *ReportService) renderHTML(templateName string, data interface{}) (strin
 		return "", fmt.Errorf("failed to get executable path: %w", err)
 	}
 	execDir := filepath.Dir(execPath)
-	tmplPath := filepath.Join(execDir, "templates", "protocols", templateName)
-
+	tmplPath := filepath.Join(s.templatesDir, templateName)
 	if _, err := os.Stat(tmplPath); os.IsNotExist(err) {
-		tmplPath = filepath.Join("templates", "protocols", templateName)
+		execPath, _ := os.Executable()
+		tmplPath = filepath.Join(filepath.Dir(execPath), "templates", "protocols", templateName)
 		if _, err := os.Stat(tmplPath); os.IsNotExist(err) {
 			return "", fmt.Errorf("template file not found at %s or %s",
 				filepath.Join(execDir, "templates", "protocols", templateName),
