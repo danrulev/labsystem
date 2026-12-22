@@ -787,13 +787,15 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 	for rows.Next() {
 		var res models.TestResultResponse
 		var rawJSON, createdAt sql.NullString
-		var compliant *int
+		var calcVal sql.NullFloat64
+		var appliedLimitID sql.NullString
+		var compliant sql.NullInt64
 		var limitType sql.NullString
 		var minVal, maxVal sql.NullFloat64
 
 		if scanErr := rows.Scan(
 			&res.ID, &res.MethodID, &rawJSON,
-			&res.CalculatedValue, &res.AppliedLimitID, &compliant,
+			&calcVal, &appliedLimitID, &compliant,
 			&res.DeviationMsg, &res.Note, &createdAt,
 			&res.MethodName, &res.MethodUnit,
 			&limitType, &minVal, &maxVal,
@@ -817,8 +819,16 @@ func (r *ProtocolRepo) GetProtocolFull(ctx context.Context, id string) (models.P
 			res.CreatedAt, _ = parseTimeStr(createdAt.String)
 		}
 
-		if compliant != nil {
-			v := *compliant == 1
+		if calcVal.Valid {
+			v := calcVal.Float64
+			res.CalculatedValue = &v
+		}
+		if appliedLimitID.Valid {
+			v := appliedLimitID.String
+			res.AppliedLimitID = &v
+		}
+		if compliant.Valid {
+			v := compliant.Int64 == 1
 			res.IsCompliant = &v
 		}
 		if limitType.Valid {
