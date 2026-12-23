@@ -1,30 +1,19 @@
 package handler
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 
 	"desktop_lab/internal/models"
-	"desktop_lab/internal/service"
 
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
-// QualityControlHandler обработчик для контроля качества
-type QualityControlHandler struct {
-	service *service.QualityControlService
-	log     *zap.Logger
-}
-
-// NewQualityControlHandler создает новый обработчик
-func NewQualityControlHandler(service *service.QualityControlService, log *zap.Logger) *QualityControlHandler {
-	return &QualityControlHandler{service: service, log: log}
-}
-
 // RegisterRoutes регистрирует маршруты
-func (h *QualityControlHandler) RegisterRoutes(rg *gin.RouterGroup) {
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	qualityGroup := rg.Group("/quality")
+	qualityGroup.Use(h.authMiddleware)
 	{
 		// Audit logs
 		qualityGroup.GET("/audit", h.getAuditLogs)
@@ -53,7 +42,7 @@ func (h *QualityControlHandler) RegisterRoutes(rg *gin.RouterGroup) {
 // ============================================================================
 
 // getAuditLogs GET /api/v1/quality/audit
-func (h *QualityControlHandler) getAuditLogs(c *gin.Context) {
+func (h *Handler) getAuditLogs(c *gin.Context) {
 	filter := models.AuditLogFilter{}
 
 	// Парсинг параметров
@@ -85,10 +74,9 @@ func (h *QualityControlHandler) getAuditLogs(c *gin.Context) {
 		}
 	}
 
-	audits, total, err := h.service.GetAuditLogs(c.Request.Context(), filter)
+	audits, total, err := h.qualityControl.GetAuditLogs(c.Request.Context(), filter)
 	if err != nil {
-		h.log.Error("failed to get audit logs", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getAuditLogs", "failed to get audit logs", err)
 		return
 	}
 
@@ -101,21 +89,20 @@ func (h *QualityControlHandler) getAuditLogs(c *gin.Context) {
 }
 
 // getAuditLogByID GET /api/v1/quality/audit/:id
-func (h *QualityControlHandler) getAuditLogByID(c *gin.Context) {
+func (h *Handler) getAuditLogByID(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "getAuditLogByID", "invalid id", err)
 		return
 	}
 
-	audit, err := h.service.GetAuditLogByID(c.Request.Context(), id)
+	audit, err := h.qualityControl.GetAuditLogByID(c.Request.Context(), id)
 	if err != nil {
-		h.log.Error("failed to get audit log", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getAuditLogByID", "failed to get audit log", err)
 		return
 	}
 	if audit == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "audit log not found"})
+		h.newErrorResponse(c, http.StatusNotFound, "getAuditLogByID", "audit log not found", err)
 		return
 	}
 
@@ -127,13 +114,12 @@ func (h *QualityControlHandler) getAuditLogByID(c *gin.Context) {
 // ============================================================================
 
 // getProtocolVersions GET /api/v1/quality/protocols/:protocol_id/versions
-func (h *QualityControlHandler) getProtocolVersions(c *gin.Context) {
+func (h *Handler) getProtocolVersions(c *gin.Context) {
 	protocolID := c.Param("protocol_id")
 
-	versions, err := h.service.GetProtocolVersions(c.Request.Context(), protocolID)
+	versions, err := h.qualityControl.GetProtocolVersions(c.Request.Context(), protocolID)
 	if err != nil {
-		h.log.Error("failed to get protocol versions", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolVersions", "failed to get protocol versions", err)
 		return
 	}
 
@@ -141,21 +127,20 @@ func (h *QualityControlHandler) getProtocolVersions(c *gin.Context) {
 }
 
 // getProtocolVersionByID GET /api/v1/quality/protocol-versions/:id
-func (h *QualityControlHandler) getProtocolVersionByID(c *gin.Context) {
+func (h *Handler) getProtocolVersionByID(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "getProtocolVersionByID", "wrong protocol version", err)
 		return
 	}
 
-	version, err := h.service.GetProtocolVersionByID(c.Request.Context(), id)
+	version, err := h.qualityControl.GetProtocolVersionByID(c.Request.Context(), id)
 	if err != nil {
-		h.log.Error("failed to get protocol version", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolVersionByID", "failed to get protocol version", err)
 		return
 	}
 	if version == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "version not found"})
+		h.newErrorResponse(c, http.StatusNotFound, "getProtocolVersionByID", "version not found", err)
 		return
 	}
 
@@ -163,17 +148,16 @@ func (h *QualityControlHandler) getProtocolVersionByID(c *gin.Context) {
 }
 
 // getProtocolVersionContent GET /api/v1/quality/protocol-versions/:id/content
-func (h *QualityControlHandler) getProtocolVersionContent(c *gin.Context) {
+func (h *Handler) getProtocolVersionContent(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "getProtocolVersionContent", "invalid id", err)
 		return
 	}
 
-	content, err := h.service.GetProtocolVersionContent(c.Request.Context(), id)
+	content, err := h.qualityControl.GetProtocolVersionContent(c.Request.Context(), id)
 	if err != nil {
-		h.log.Error("failed to get protocol version content", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolVersionContent", "failed to get protocol version content", err)
 		return
 	}
 
@@ -181,21 +165,20 @@ func (h *QualityControlHandler) getProtocolVersionContent(c *gin.Context) {
 }
 
 // getProtocolVersionPDF GET /api/v1/quality/protocol-versions/:id/pdf
-func (h *QualityControlHandler) getProtocolVersionPDF(c *gin.Context) {
+func (h *Handler) getProtocolVersionPDF(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolVersionPDF", "invalid id", err)
 		return
 	}
 
-	pdfData, err := h.service.GetProtocolVersionPDF(c.Request.Context(), id)
+	pdfData, err := h.qualityControl.GetProtocolVersionPDF(c.Request.Context(), id)
 	if err != nil {
-		h.log.Error("failed to get protocol version PDF", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolVersionPDF", "failed to get protocol version PDF", err)
 		return
 	}
 	if pdfData == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "PDF not found"})
+		h.newErrorResponse(c, http.StatusNotFound, "getProtocolVersionPDF", "PDF not found", err)
 		return
 	}
 
@@ -205,16 +188,16 @@ func (h *QualityControlHandler) getProtocolVersionPDF(c *gin.Context) {
 }
 
 // createProtocolVersion POST /api/v1/quality/protocols/:protocol_id/versions
-func (h *QualityControlHandler) createProtocolVersion(c *gin.Context) {
+func (h *Handler) createProtocolVersion(c *gin.Context) {
 	protocolID := c.Param("protocol_id")
 	if protocolID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid protocol_id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolVersion", "invalid protocol_id", fmt.Errorf("invalid protocol_id"))
 		return
 	}
 
 	var req models.ProtocolVersionCreate
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolVersion", "invalid data", fmt.Errorf("invalid data"))
 		return
 	}
 
@@ -231,10 +214,9 @@ func (h *QualityControlHandler) createProtocolVersion(c *gin.Context) {
 		req.ChangedByName = name
 	}
 
-	version, err := h.service.CreateProtocolVersion(c.Request.Context(), &req)
+	version, err := h.qualityControl.CreateProtocolVersion(c.Request.Context(), &req)
 	if err != nil {
-		h.log.Error("failed to create protocol version", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "createProtocolVersion", "failed to create protocol version", err)
 		return
 	}
 
@@ -242,20 +224,19 @@ func (h *QualityControlHandler) createProtocolVersion(c *gin.Context) {
 }
 
 // deleteProtocolVersion DELETE /api/v1/quality/protocol-versions/:id
-func (h *QualityControlHandler) deleteProtocolVersion(c *gin.Context) {
+func (h *Handler) deleteProtocolVersion(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "deleteProtocolVersion", "invalid id", err)
 		return
 	}
 
 	userID, _ := c.Get("user_id")
 	deletedBy, _ := userID.(string)
 
-	err = h.service.DeleteProtocolVersion(c.Request.Context(), id, deletedBy)
+	err = h.qualityControl.DeleteProtocolVersion(c.Request.Context(), id, deletedBy)
 	if err != nil {
-		h.log.Error("failed to delete protocol version", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "deleteProtocolVersion", "failed to delete protocol version", err)
 		return
 	}
 
@@ -267,7 +248,7 @@ func (h *QualityControlHandler) deleteProtocolVersion(c *gin.Context) {
 // ============================================================================
 
 // getProtocolTemplates GET /api/v1/quality/templates
-func (h *QualityControlHandler) getProtocolTemplates(c *gin.Context) {
+func (h *Handler) getProtocolTemplates(c *gin.Context) {
 	orgID, _ := c.Get("organization_id")
 	activeOnly := c.Query("active_only") == "true"
 
@@ -275,14 +256,13 @@ func (h *QualityControlHandler) getProtocolTemplates(c *gin.Context) {
 	if id, ok := orgID.(int64); ok {
 		orgIDInt = id
 	} else {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "organization_id required"})
+		h.newErrorResponse(c, http.StatusBadRequest, "getProtocolTemplates", "organization_id required", fmt.Errorf("organization_id required"))
 		return
 	}
 
-	templates, err := h.service.GetProtocolTemplatesByOrganization(c.Request.Context(), orgIDInt, activeOnly)
+	templates, err := h.qualityControl.GetProtocolTemplatesByOrganization(c.Request.Context(), orgIDInt, activeOnly)
 	if err != nil {
-		h.log.Error("failed to get protocol templates", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolTemplates", "failed to get protocol templates", err)
 		return
 	}
 
@@ -290,21 +270,20 @@ func (h *QualityControlHandler) getProtocolTemplates(c *gin.Context) {
 }
 
 // getProtocolTemplate GET /api/v1/quality/templates/:id
-func (h *QualityControlHandler) getProtocolTemplate(c *gin.Context) {
+func (h *Handler) getProtocolTemplate(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "getProtocolTemplate", "invalid id", err)
 		return
 	}
 
-	template, err := h.service.GetProtocolTemplate(c.Request.Context(), id)
+	template, err := h.qualityControl.GetProtocolTemplate(c.Request.Context(), id)
 	if err != nil {
-		h.log.Error("failed to get protocol template", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolTemplate", "failed to get protocol template", err)
 		return
 	}
 	if template == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
+		h.newErrorResponse(c, http.StatusNotFound, "getProtocolTemplate", "template not found", fmt.Errorf("template not found"))
 		return
 	}
 
@@ -312,30 +291,29 @@ func (h *QualityControlHandler) getProtocolTemplate(c *gin.Context) {
 }
 
 // createProtocolTemplate POST /api/v1/quality/templates
-func (h *QualityControlHandler) createProtocolTemplate(c *gin.Context) {
+func (h *Handler) createProtocolTemplate(c *gin.Context) {
 	var req models.ProtocolTemplateCreate
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolTemplate", "invalid data", err)
 		return
 	}
 
 	// Получаем organization_id и created_by из контекста
 	orgID, exist := c.Get("organization_id")
 	if !exist {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "organization is empty"})
+		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolTemplate", "organization_id is empty", fmt.Errorf("organization_id is empty"))
 	}
 	userID, exist := c.Get("user_id")
 	if !exist {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "organization is empty"})
+		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolTemplate", "user_id is empty", fmt.Errorf("user_id is empty"))
 	}
 
 	req.OrganizationID = orgID.(string)
 	req.CreatedBy = userID.(string)
 
-	template, err := h.service.CreateProtocolTemplate(c.Request.Context(), &req)
+	template, err := h.qualityControl.CreateProtocolTemplate(c.Request.Context(), &req)
 	if err != nil {
-		h.log.Error("failed to create protocol template", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "createProtocolTemplate", "failed to create protocol template", err)
 		return
 	}
 
@@ -343,23 +321,22 @@ func (h *QualityControlHandler) createProtocolTemplate(c *gin.Context) {
 }
 
 // updateProtocolTemplate PUT /api/v1/quality/templates/:id
-func (h *QualityControlHandler) updateProtocolTemplate(c *gin.Context) {
+func (h *Handler) updateProtocolTemplate(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "updateProtocolTemplate", "invalid id", err)
 		return
 	}
 
 	var req models.ProtocolTemplateUpdate
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusBadRequest, "updateProtocolTemplate", "invalid data", err)
 		return
 	}
 
-	template, err := h.service.UpdateProtocolTemplate(c.Request.Context(), id, &req)
+	template, err := h.qualityControl.UpdateProtocolTemplate(c.Request.Context(), id, &req)
 	if err != nil {
-		h.log.Error("failed to update protocol template", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "updateProtocolTemplate", "failed to update protocol template", err)
 		return
 	}
 
@@ -367,17 +344,16 @@ func (h *QualityControlHandler) updateProtocolTemplate(c *gin.Context) {
 }
 
 // deleteProtocolTemplate DELETE /api/v1/quality/templates/:id
-func (h *QualityControlHandler) deleteProtocolTemplate(c *gin.Context) {
+func (h *Handler) deleteProtocolTemplate(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "deleteProtocolTemplate", "invalid id", err)
 		return
 	}
 
-	err = h.service.DeleteProtocolTemplate(c.Request.Context(), id)
+	err = h.qualityControl.DeleteProtocolTemplate(c.Request.Context(), id)
 	if err != nil {
-		h.log.Error("failed to delete protocol template", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "deleteProtocolTemplate", "failed to delete protocol template", err)
 		return
 	}
 
@@ -385,17 +361,16 @@ func (h *QualityControlHandler) deleteProtocolTemplate(c *gin.Context) {
 }
 
 // activateProtocolTemplate POST /api/v1/quality/templates/:id/activate
-func (h *QualityControlHandler) activateProtocolTemplate(c *gin.Context) {
+func (h *Handler) activateProtocolTemplate(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		h.newErrorResponse(c, http.StatusBadRequest, "activateProtocolTemplate", "invalid id", err)
 		return
 	}
 
-	err = h.service.SetProtocolTemplateAsActive(c.Request.Context(), id)
+	err = h.qualityControl.SetProtocolTemplateAsActive(c.Request.Context(), id)
 	if err != nil {
-		h.log.Error("failed to activate protocol template", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		h.newErrorResponse(c, http.StatusInternalServerError, "failed to activate protocol template", "invalid id", err)
 		return
 	}
 
