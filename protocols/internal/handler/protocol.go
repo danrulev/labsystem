@@ -30,7 +30,7 @@ func (h *Handler) initProtocolRoutes(api *gin.RouterGroup) {
 func (h *Handler) createProtocol(c *gin.Context) {
 	var input models.CreateProtocolRequest
 	if err := c.BindJSON(&input); err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "createProtocol", "invalid data", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "createProtocol", "invalid data", err)
 		return
 	}
 
@@ -154,7 +154,7 @@ func (h *Handler) updateProtocolStatus(c *gin.Context) {
 		Status string `json:"status" binding:"required,oneof=draft completed archived"`
 	}
 	if err := c.BindJSON(&input); err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "updateProtocolStatus", "invalid data", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "updateProtocolStatus", "invalid data", err)
 		return
 	}
 
@@ -178,7 +178,7 @@ func (h *Handler) updateProtocol(c *gin.Context) {
 	}
 	var input models.UpdateProtocolRequest
 	if err := c.BindJSON(&input); err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "updateProtocol", "invalid data", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "updateProtocol", "invalid data", err)
 		return
 	}
 

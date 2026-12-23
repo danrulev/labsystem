@@ -189,7 +189,7 @@ func (r *ProtocolTemplateRepo) Delete(ctx context.Context, id int64) error {
 }
 
 // ListByOrganization получает список шаблонов организации
-func (r *ProtocolTemplateRepo) ListByOrganization(ctx context.Context, orgID int64, activeOnly bool) ([]*models.ProtocolTemplateResponse, error) {
+func (r *ProtocolTemplateRepo) ListByOrganization(ctx context.Context, orgID string, activeOnly bool) ([]*models.ProtocolTemplateResponse, error) {
 	query := `
 		SELECT pt.id, pt.organization_id, pt.test_method_id, tm.name as method_name,
 		       pt.name, pt.description, pt.is_active, pt.created_by, u.name as created_by_name,

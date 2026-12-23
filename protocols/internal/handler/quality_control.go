@@ -8,6 +8,7 @@ import (
 	"desktop_lab/internal/models"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // RegisterRoutes регистрирует маршруты
@@ -249,18 +250,15 @@ func (h *Handler) deleteProtocolVersion(c *gin.Context) {
 
 // getProtocolTemplates GET /api/v1/quality/templates
 func (h *Handler) getProtocolTemplates(c *gin.Context) {
-	orgID, _ := c.Get("organization_id")
-	activeOnly := c.Query("active_only") == "true"
-
-	var orgIDInt int64
-	if id, ok := orgID.(int64); ok {
-		orgIDInt = id
-	} else {
-		h.newErrorResponse(c, http.StatusBadRequest, "getProtocolTemplates", "organization_id required", fmt.Errorf("organization_id required"))
+	orgID := c.Query("organization_id")
+	if orgID == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "getProtocolTemplates", "organization_id is required", fmt.Errorf("organization_id is required"))
 		return
 	}
 
-	templates, err := h.qualityControl.GetProtocolTemplatesByOrganization(c.Request.Context(), orgIDInt, activeOnly)
+	activeOnly := c.Query("active_only") == "true"
+
+	templates, err := h.qualityControl.GetProtocolTemplatesByOrganization(c.Request.Context(), orgID, activeOnly)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "getProtocolTemplates", "failed to get protocol templates", err)
 		return
@@ -294,26 +292,35 @@ func (h *Handler) getProtocolTemplate(c *gin.Context) {
 func (h *Handler) createProtocolTemplate(c *gin.Context) {
 	var req models.ProtocolTemplateCreate
 	if err := c.ShouldBindJSON(&req); err != nil {
-		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolTemplate", "invalid data", err)
+		c.JSON(http.StatusBadRequest, ErrorResponse{
+			Error: "invalid request body",
+			Code:  ErrCodeBadRequest,
+		})
 		return
 	}
 
-	// Получаем organization_id и created_by из контекста
-	orgID, exist := c.Get("organization_id")
-	if !exist {
-		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolTemplate", "organization_id is empty", fmt.Errorf("organization_id is empty"))
-	}
-	userID, exist := c.Get("user_id")
-	if !exist {
-		h.newErrorResponse(c, http.StatusBadRequest, "createProtocolTemplate", "user_id is empty", fmt.Errorf("user_id is empty"))
+	userID, err := getUserID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{
+			Error: "unauthorized",
+			Code:  ErrCodeUnauthorized,
+		})
+		return
 	}
 
-	req.OrganizationID = orgID.(string)
-	req.CreatedBy = userID.(string)
+	// organization_id — из запроса (если есть) или из userID
+	if req.OrganizationID == "" {
+		req.OrganizationID = userID
+	}
+	req.CreatedBy = userID
 
 	template, err := h.qualityControl.CreateProtocolTemplate(c.Request.Context(), &req)
 	if err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "createProtocolTemplate", "failed to create protocol template", err)
+		h.log.Error("failed to create protocol template", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, ErrorResponse{
+			Error: "service error",
+			Code:  ErrCodeInternal,
+		})
 		return
 	}
 

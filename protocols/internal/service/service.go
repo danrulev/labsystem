@@ -134,7 +134,7 @@ type ProtocolTemplateRepo interface {
 	GetByIDWithMethodName(ctx context.Context, id int64) (*models.ProtocolTemplateResponse, error)
 	Update(ctx context.Context, id int64, update *models.ProtocolTemplateUpdate) (*models.ProtocolTemplate, error)
 	Delete(ctx context.Context, id int64) error
-	ListByOrganization(ctx context.Context, orgID int64, activeOnly bool) ([]*models.ProtocolTemplateResponse, error)
+	ListByOrganization(ctx context.Context, orgID string, activeOnly bool) ([]*models.ProtocolTemplateResponse, error)
 	ListByTestMethod(ctx context.Context, testMethodID string, activeOnly bool) ([]*models.ProtocolTemplate, error)
 	GetActiveByOrgAndMethod(ctx context.Context, orgID, testMethodID string) (*models.ProtocolTemplate, error)
 	SetAsActive(ctx context.Context, id int64) error

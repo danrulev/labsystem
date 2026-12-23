@@ -317,8 +317,8 @@ func (s *QualityControlService) DeleteProtocolTemplate(ctx context.Context, id i
 }
 
 // GetProtocolTemplatesByOrganization получает шаблоны организации
-func (s *QualityControlService) GetProtocolTemplatesByOrganization(ctx context.Context, orgID int64, activeOnly bool) ([]*models.ProtocolTemplateResponse, error) {
-	if orgID <= 0 {
+func (s *QualityControlService) GetProtocolTemplatesByOrganization(ctx context.Context, orgID string, activeOnly bool) ([]*models.ProtocolTemplateResponse, error) {
+	if orgID == "" {
 		return nil, fmt.Errorf("invalid organization_id")
 	}
 
