@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 
 	"desktop_lab/internal/models"
@@ -35,11 +36,7 @@ func (h *Handler) createSample(c *gin.Context) {
 		return
 	}
 
-	if input.GroupID == "" {
-		h.newErrorResponse(c, http.StatusBadRequest, "createSample", "group_id is required", nil)
-		return
-	}
-	sample, err := h.sample.CreateSample(c.Request.Context(), input, input.GroupID)
+	sample, err := h.sample.CreateSample(c.Request.Context(), input)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "createSample", "service error", err)
 		return
@@ -121,7 +118,7 @@ func (h *Handler) updateSample(c *gin.Context) {
 
 	sample, err := h.sample.UpdateSample(c.Request.Context(), id, input)
 	if err != nil {
-		if err.Error() == "sample not found" {
+		if errors.Is(err, models.ErrNotFound) {
 			h.newErrorResponse(c, http.StatusNotFound, "updateSample", "sample not found", err)
 			return
 		}
@@ -142,8 +139,8 @@ func (h *Handler) deleteSample(c *gin.Context) {
 
 	err := h.sample.DeleteSample(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "sample not found" {
-			h.newErrorResponse(c, http.StatusNotFound, "deleteSample", "sample not found", err)
+		if errors.Is(err, models.ErrNotFound) {
+			h.newErrorResponse(c, http.StatusNotFound, "updateSample", "sample not found", err)
 			return
 		}
 		h.newErrorResponse(c, http.StatusInternalServerError, "deleteSample", "service error", err)

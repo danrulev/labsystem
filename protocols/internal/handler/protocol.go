@@ -1,8 +1,8 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
-	"strings"
 
 	"desktop_lab/internal/models"
 	"desktop_lab/pkg/valid"
@@ -68,7 +68,7 @@ func (h *Handler) createProtocolForSample(c *gin.Context) {
 
 	protocol, err := h.protocol.CreateProtocolForSample(c.Request.Context(), sampleID, input)
 	if err != nil {
-		if strings.Contains(err.Error(), "sample not found") {
+		if errors.Is(err, models.ErrNotFound) {
 			h.newErrorResponse(c, http.StatusNotFound, "createProtocolForSample", "sample not found", err)
 			return
 		}
@@ -151,7 +151,7 @@ func (h *Handler) updateProtocolStatus(c *gin.Context) {
 	}
 
 	var input struct {
-		Status string `json:"status" binding:"required,oneof=draft completed archived"`
+		Status string `json:"status" binding:"required,oneof=draft completed approved archived"`
 	}
 	if err := c.BindJSON(&input); err != nil {
 		h.newErrorResponse(c, http.StatusBadRequest, "updateProtocolStatus", "invalid data", err)
@@ -207,5 +207,5 @@ func (h *Handler) deleteProtocol(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, nil)
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }

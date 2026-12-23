@@ -32,16 +32,8 @@ func (h *Handler) rateLimitMiddleware(limiter *ratelimiter.RateLimiter) gin.Hand
 		clientIP := c.ClientIP()
 
 		if !limiter.Allow(clientIP) {
-			h.log.Warn(
-				"rate limit exceeded",
-				zap.String("client_ip", clientIP),
-				zap.String("path", c.Request.URL.Path),
-			)
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":   "too_many_requests",
-				"message": "Превышен лимит запросов. Пожалуйста, подождите.",
-			})
-			c.Abort()
+			c.Header("Retry-After", "60")
+			h.newErrorResponse(c, http.StatusTooManyRequests, "rateLimitMiddleware", "Превышен лимит запросов. Пожалуйста, подождите.", fmt.Errorf("too_many_requests"))
 			return
 		}
 
@@ -86,7 +78,7 @@ func (h *Handler) logging() gin.HandlerFunc {
 			zap.String("method", method),
 			zap.String("path", path),
 			zap.String("client_ip", clientIP),
-			zap.Duration("latency_ms", latency),
+			zap.Int64("latency_ms", latency.Milliseconds()),
 			zap.Int("response_size_bytes", bodySize),
 		}
 		if userID, err := getUserID(c); err == nil {
@@ -109,12 +101,6 @@ func (h *Handler) logging() gin.HandlerFunc {
 
 // authMiddleware проверяет аутентификацию пользователя и загружает роль.
 func (h *Handler) authMiddleware(c *gin.Context) {
-	_, err := getRefreshToken(c)
-	if err != nil {
-		h.newErrorResponse(c, http.StatusUnauthorized, "authMiddleware", "Требуется авторизация", err)
-		return
-	}
-
 	accessToken, err := getAccessToken(c)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusUnauthorized, "authMiddleware", "Требуется авторизация", err)
@@ -128,7 +114,7 @@ func (h *Handler) authMiddleware(c *gin.Context) {
 	}
 
 	c.Set(userIDKey, userID)
-	c.Set(roleKey, role) // ← NEW
+	c.Set(roleKey, role)
 	c.Next()
 }
 

@@ -237,13 +237,13 @@ func (r *ExperimentGroupRepo) AddSampleToGroup(ctx context.Context, sampleID, gr
 }
 
 // RemoveSampleFromGroup удаляет привязку пробы к группе (устанавливает group_id в NULL)
-func (r *ExperimentGroupRepo) RemoveSampleFromGroup(ctx context.Context, sampleID string) error {
+func (r *ExperimentGroupRepo) RemoveSampleFromGroup(ctx context.Context, groupID, sampleID string) error {
 	log := logQuery(ctx, r.log, "ExperimentGroupRepo", "UPDATE", "samples",
 		zap.String("sample_id", sampleID))
 	log.Debug("unlinking sample from group")
 
 	var exists int
-	err := r.db.QueryRowContext(ctx, `SELECT 1 FROM samples WHERE id = ?`, sampleID).Scan(&exists)
+	err := r.db.QueryRowContext(ctx, `SELECT 1 FROM samples WHERE id = ? AND group_id = ?`, sampleID, groupID).Scan(&exists)
 	if err == sql.ErrNoRows {
 		log.Warn("sample not found for unlinking",
 			zap.String("sample_id", sampleID))
@@ -255,8 +255,8 @@ func (r *ExperimentGroupRepo) RemoveSampleFromGroup(ctx context.Context, sampleI
 
 	_, err = r.db.ExecContext(
 		ctx,
-		`UPDATE samples SET group_id = NULL WHERE id = ?`,
-		sampleID,
+		`UPDATE samples SET group_id = NULL WHERE id = ? AND group_id = ?`,
+		sampleID, groupID,
 	)
 	if err != nil {
 		return err

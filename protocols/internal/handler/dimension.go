@@ -49,9 +49,18 @@ func (h *Handler) addDimension(c *gin.Context) {
 
 func (h *Handler) getDimensionByKey(c *gin.Context) {
 	key := c.Param("key")
+	if key == "" {
+		h.newErrorResponse(c, http.StatusBadRequest, "getDimensionByKey", "key is required", nil)
+		return
+	}
+
 	dim, err := h.dimension.GetDimensionByKey(c.Request.Context(), key)
 	if err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "getDimensionByKey", "service error", err)
+		return
+	}
+	if dim.ID == "" {
+		h.newErrorResponse(c, http.StatusNotFound, "getDimensionByKey", "dimension not found", nil)
 		return
 	}
 	c.JSON(http.StatusOK, dim)

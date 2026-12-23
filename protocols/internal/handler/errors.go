@@ -36,6 +36,7 @@ func (h *Handler) newErrorResponse(c *gin.Context, statusCode int, handlerName, 
 
 	// Логируем с полным контекстом
 	fields := []zap.Field{
+		zap.String("client_ip", c.ClientIP()),
 		zap.String("request_id", requestID),
 		zap.String("handler", handlerName),
 		zap.String("message", message),
@@ -49,7 +50,16 @@ func (h *Handler) newErrorResponse(c *gin.Context, statusCode int, handlerName, 
 	if err != nil {
 		fields = append(fields, zap.Error(err))
 	}
-	h.log.Error("api_error", fields...)
+	var logFn func(string, ...zap.Field)
+	switch {
+	case statusCode >= 500:
+		logFn = h.log.Error
+	case statusCode >= 400:
+		logFn = h.log.Warn
+	default:
+		logFn = h.log.Info
+	}
+	logFn("api_error", fields...)
 
 	code := statusToCode(statusCode)
 

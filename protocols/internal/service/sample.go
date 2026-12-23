@@ -35,11 +35,11 @@ func (s *SampleService) GetList(ctx context.Context, filter models.SampleListFil
 }
 
 // CreateSample создает пробу отдельно (если нужно без протокола сразу)
-func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampleDTO, groupID string) (models.SampleFull, error) {
+func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampleDTO) (models.SampleFull, error) {
 	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "CreateSample"),
-		zap.String("group_id", groupID),
+		zap.String("group_id", dto.GroupID),
 		zap.String("sample_number", dto.SampleNumber),
 		zap.Int("context_params_count", len(dto.ContextParams)),
 	)
@@ -52,16 +52,13 @@ func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampl
 	if dto.MaterialID == "" {
 		return models.SampleFull{}, errors.New("material_id is required")
 	}
-	if groupID == "" {
-		return models.SampleFull{}, errors.New("group_id is required")
-	}
 
 	nowUTC := time.Now().UTC()
 	sampleID := uuid.New().String()
 	sample := models.SampleFull{
 		Sample: models.Sample{
 			ID:            sampleID,
-			GroupID:       groupID,
+			GroupID:       dto.GroupID,
 			MaterialID:    dto.MaterialID,
 			SampleNumber:  dto.SampleNumber,
 			ContextParams: dto.ContextParams,
@@ -121,7 +118,7 @@ func (s *SampleService) CreateSample(ctx context.Context, dto models.CreateSampl
 		log.Error("failed to create sample in repository",
 			zap.Error(err),
 			zap.String("sample_id", sample.Sample.ID),
-			zap.String("group_id", groupID))
+			zap.String("group_id", dto.GroupID))
 		return models.SampleFull{}, err
 	}
 

@@ -173,7 +173,7 @@ func (s *ExperimentGroupService) AddSampleToGroup(ctx context.Context, sampleID,
 }
 
 // RemoveSampleFromGroup удаляет пробу из группы
-func (s *ExperimentGroupService) RemoveSampleFromGroup(ctx context.Context, sampleID string) error {
+func (s *ExperimentGroupService) RemoveSampleFromGroup(ctx context.Context, groupID, sampleID string) error {
 	log := contextkeys.LoggerWith(
 		ctx, s.log,
 		zap.String("service_name", "RemoveSampleFromGroup"),
@@ -184,8 +184,11 @@ func (s *ExperimentGroupService) RemoveSampleFromGroup(ctx context.Context, samp
 	if sampleID == "" {
 		return fmt.Errorf("sample_id is required")
 	}
+	if groupID == "" {
+		return fmt.Errorf("group_id is required")
+	}
 
-	err := s.repo.RemoveSampleFromGroup(ctx, sampleID)
+	err := s.repo.RemoveSampleFromGroup(ctx, groupID, sampleID)
 	if err != nil {
 		log.Error("failed to remove sample from group", zap.Error(err))
 		return err

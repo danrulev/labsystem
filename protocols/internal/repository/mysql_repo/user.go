@@ -80,9 +80,9 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*models.User, 
 
 	err := r.db.QueryRowContext(
 		ctx,
-		`SELECT id, name, email, password, role, created_at, updated_at, deleted_at 
+		`SELECT id, name, email, role, created_at, updated_at, deleted_at 
 		 FROM users WHERE email = ? AND deleted_at IS NULL`, email,
-	).Scan(&user.ID, &user.Name, &user.Email, &user.Password, &user.Role,
+	).Scan(&user.ID, &user.Name, &user.Email, &user.Role,
 		&createdAt, &updatedAt, &deletedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {

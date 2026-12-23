@@ -1,8 +1,8 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
-	"strings"
 
 	"desktop_lab/internal/models"
 	"desktop_lab/pkg/valid"
@@ -16,8 +16,8 @@ func (h *Handler) initAuthRoutes(api *gin.RouterGroup) {
 	{
 		auth.POST("/sign-up", h.signUp)
 		auth.POST("/sign-in", h.signIn)
-		auth.GET("/logout", h.logout)
-		auth.GET("/refresh", h.refresh)
+		auth.POST("/logout", h.logout)
+		auth.POST("/refresh", h.refresh)
 		auth.GET("/me", h.authMiddleware, h.getMe)
 	}
 }
@@ -42,7 +42,7 @@ func (h *Handler) signUp(c *gin.Context) {
 
 	userID, err := h.auth.SignUp(c.Request.Context(), input)
 	if err != nil {
-		if strings.Contains(err.Error(), "уже существует") {
+		if errors.Is(err, models.ErrNotFound) {
 			h.newErrorResponse(c, http.StatusConflict, "signUp", err.Error(), err)
 			return
 		}

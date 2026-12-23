@@ -80,7 +80,7 @@ func (h *Handler) getGroupByID(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		h.newErrorResponse(c, http.StatusInternalServerError, "getGroupByID", "invalid id param", err)
+		h.newErrorResponse(c, http.StatusBadRequest, "getGroupByID", "invalid id param", err)
 		return
 	}
 
@@ -107,7 +107,7 @@ func (h *Handler) updateGroup(c *gin.Context) {
 	}
 
 	if err := valid.ValidateStruct(input); err != nil {
-		h.newErrorResponse(c, http.StatusBadRequest, "createGroup", err.Error(), err)
+		h.newErrorResponse(c, http.StatusBadRequest, "updateGroup", err.Error(), err)
 		return
 	}
 
@@ -156,6 +156,7 @@ func (h *Handler) addSampleToGroup(c *gin.Context) {
 
 // removeSampleFromGroup удаляет пробу из группы
 func (h *Handler) removeSampleFromGroup(c *gin.Context) {
+	groupID := c.Param("id")
 	sampleID := c.Param("sampleID")
 
 	if sampleID == "" {
@@ -163,7 +164,7 @@ func (h *Handler) removeSampleFromGroup(c *gin.Context) {
 		return
 	}
 
-	if err := h.group.RemoveSampleFromGroup(c.Request.Context(), sampleID); err != nil {
+	if err := h.group.RemoveSampleFromGroup(c.Request.Context(), groupID, sampleID); err != nil {
 		h.newErrorResponse(c, http.StatusInternalServerError, "removeSampleFromGroup", "failed to remove sample from group", err)
 		return
 	}
